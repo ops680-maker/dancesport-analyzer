@@ -489,6 +489,7 @@ function bindChartScrub(canvas) {
 
 demoVideo.addEventListener("timeupdate", () => {
   if (!demoRows.length) return;
+  if (demoVideo.paused && demoVideo.currentTime === 0 && demoFrameIdx > 0) return;
   const t = demoVideo.currentTime;
   const maxT = demoRows[demoRows.length - 1].time_sec || 3.0;
   demoFrameIdx = Math.min(demoRows.length - 1, Math.round((t / Math.max(0.01, maxT)) * (demoRows.length - 1)));
@@ -573,6 +574,7 @@ async function loadDemoData() {
     renderSummaryTable(document.getElementById("demo-summary-tbody"), demoRows);
     renderFeedbackList(document.getElementById("demo-feedback-list"), buildCoachingFeedback(demoRows));
     renderWdsfJudgingPanel(demoRows);
+    if (typeof demoAnalysisCorner !== "undefined") demoAnalysisCorner.update(demoRows);
     redrawDemoCharts();
   } catch (err) {
     document.getElementById("demo-feedback-list").innerHTML =
@@ -1284,9 +1286,10 @@ btnLiveStart.addEventListener("click", async () => {
         btnLiveExportCsv.disabled = liveRows.length === 0;
         liveProgressFill.style.width = "100%";
         liveStatusText.textContent = chkRecordOverlay?.checked
-          ? `분석 및 스켈레톤 영상 녹화 완료: 총 ${liveRows.length} 프레임 (상단 [스켈레톤 영상 저장] · [분석 CSV 다운로드] 가능)`
+          ? `분석 및 스켈레톤 영상 녹화 완료: 총 ${liveRows.length} 프레임 (상단 [스켈레톤 영상 저장] · [분석 CSV 다운로드] 및 아래 심판 해설 나레이션 이용 가능)`
           : `분석 완료: 총 ${liveRows.length} 프레임 생체역학 지표 추출 완료`;
         renderFeedbackList(document.getElementById("live-feedback-list"), buildCoachingFeedback(liveRows));
+        if (typeof liveAnalysisCorner !== "undefined") liveAnalysisCorner.update(liveRows);
         return;
       }
 
@@ -1365,6 +1368,7 @@ btnLiveStop.addEventListener("click", () => {
   liveStatusText.textContent = `중지됨 (${liveRows.length} 프레임 수집됨)`;
   if (liveRows.length) {
     renderFeedbackList(document.getElementById("live-feedback-list"), buildCoachingFeedback(liveRows));
+    if (typeof liveAnalysisCorner !== "undefined") liveAnalysisCorner.update(liveRows);
   }
 });
 
@@ -1750,6 +1754,524 @@ document.getElementById("btn-wdsf-download")?.addEventListener("click", () => {
   a.href = URL.createObjectURL(blob);
   a.download = `7_wdsf_judging_sheet_${lastWdsfRows[0].Couple_ID}_${lastWdsfRows[0].Dance}.csv`;
   a.click();
+});
+
+// ============================================================================
+// Video Segment Analysis Corner & Pro Dancesport Judge Audio Narration (TTS)
+// ============================================================================
+const DANCE_KO_NAMES = {
+  Waltz: "왈츠",
+  Tango: "탱고",
+  Rumba: "룸바",
+  ChaChaCha: "차차차",
+};
+
+function buildVideoSegments(rows) {
+  if (!rows || rows.length < 4) return [];
+  const phaseTitles = [
+    "1구간 · 준비 및 로어링 진입",
+    "2구간 · 스윙 드라이브 및 상승",
+    "3구간 · 정점(Apex) 및 프레임 유지",
+    "4구간 · 지연 하강 및 연결 마무리",
+  ];
+  const n = rows.length;
+  const segs = [];
+  for (let i = 0; i < 4; i++) {
+    const startIdx = Math.floor((i * n) / 4);
+    const endIdx = i === 3 ? n - 1 : Math.max(startIdx, Math.floor(((i + 1) * n) / 4) - 1);
+    const slice = rows.slice(startIdx, endIdx + 1);
+    const startSec = Number(slice[0]?.time_sec ?? 0);
+    const endSec = Number(slice[slice.length - 1]?.time_sec ?? startSec);
+    const stab = meanOf(validNums(slice, "frame_stability_score"));
+    const lRiseVals = validNums(slice, "leader_rise_fall_pct");
+    const deltaRise = lRiseVals.length >= 2 ? lRiseVals[lRiseVals.length - 1] - lRiseVals[0] : 0;
+    const lTilt = meanOf(validNums(slice, "leader_shoulder_tilt_deg", true));
+    const fTilt = meanOf(validNums(slice, "follower_shoulder_tilt_deg", true));
+    const lSpine = meanOf(validNums(slice, "leader_spine_lean_deg"));
+    const fSpine = meanOf(validNums(slice, "follower_spine_lean_deg"));
+    const lKnee = meanOf(validNums(slice, "leader_avg_knee_deg"));
+    const fKnee = meanOf(validNums(slice, "follower_avg_knee_deg"));
+    const lElbow = meanOf(validNums(slice, "leader_avg_elbow_deg"));
+    const syncDiff = meanOf(validNums(slice, "rise_sync_diff_pct"));
+
+    const riseWord = deltaRise > 0.35 ? "상승(Rise)" : deltaRise < -0.35 ? "하강(Lowering)" : "수평 유지";
+    const summary =
+      `안정성 ${fmt(stab, 1)}점 · ${riseWord}(${deltaRise >= 0 ? "+" : ""}${deltaRise.toFixed(1)}%) · ` +
+      `무릎 L:${fmt(lKnee, 0, "°")}/F:${fmt(fKnee, 0, "°")} · 동기화 오차 ${fmt(syncDiff, 2, "%")}`;
+
+    segs.push({
+      index: i,
+      title: phaseTitles[i],
+      startIdx,
+      endIdx,
+      startSec,
+      endSec,
+      stab,
+      deltaRise,
+      riseWord,
+      lTilt,
+      fTilt,
+      lSpine,
+      fSpine,
+      lKnee,
+      fKnee,
+      lElbow,
+      syncDiff,
+      summary,
+    });
+  }
+  return segs;
+}
+
+function buildJudgeNarrationScript(rows, segments, style = "judge", danceKey = "Waltz", coupleId = "C-001") {
+  if (!rows.length || !segments.length) return [];
+  const danceKo = DANCE_KO_NAMES[danceKey] || "댄스스포츠";
+  const duration = Number(rows[rows.length - 1]?.time_sec ?? 0);
+  const avgStab = meanOf(validNums(rows, "frame_stability_score"));
+  const avgSync = meanOf(validNums(rows, "rise_sync_diff_pct"));
+  const avgLTilt = meanOf(validNums(rows, "leader_shoulder_tilt_deg", true));
+  const avgFTilt = meanOf(validNums(rows, "follower_shoulder_tilt_deg", true));
+  const avgLElbow = meanOf(validNums(rows, "leader_avg_elbow_deg"));
+  const distVals = pickNums(rows, ["couple_center_dist_px", "couple_distance_px"]);
+  const distMean = meanOf(distVals);
+  const distCv = Number.isFinite(distMean) && distMean > 0 ? (sampleStd(distVals) / distMean) * 100.0 : NaN;
+
+  const cues = [];
+
+  // 1. Opening cue
+  if (style === "coach") {
+    cues.push({
+      timeSec: 0,
+      timeLabel: "0.00s · 코칭 오프닝",
+      title: "현장 코치 브리핑",
+      text: `안녕하세요, 커플 ${coupleId}의 ${danceKo} 분석 영상을 함께 보겠습니다. 총 ${duration.toFixed(1)}초, ${rows.length}프레임 데이터를 기반으로 지금 당장 교정하면 점수가 오르는 핵심 포인트를 구간별로 짚어드리겠습니다.`,
+    });
+  } else if (style === "broadcast") {
+    cues.push({
+      timeSec: 0,
+      timeLabel: "0.00s · 중계 오프닝",
+      title: "전문 해설위원 오프닝",
+      text: `지금 보시는 장면은 커플 ${coupleId}의 ${danceKo} 퍼포먼스입니다. 종합 프레임 안정성 ${fmt(avgStab, 1)}점, 커플 리듬 동기화 오차 ${fmt(avgSync, 2, "퍼센트")}를 기록하며 안정적인 호흡으로 플로어에 진입합니다.`,
+    });
+  } else {
+    cues.push({
+      timeSec: 0,
+      timeLabel: "0.00s · WDSF 심사 오프닝",
+      title: "WDSF 전문 심판위원 총괄 브리핑",
+      text: `안녕하십니까, WDSF 댄스스포츠 전문 심판위원 해설입니다. 커플 ${coupleId}의 ${danceKo} ${duration.toFixed(1)}초 구간을 기술적 완성도 티큐와 파트너링 피에스 관점에서 정밀하게 살펴보겠습니다.`,
+    });
+  }
+
+  // 2. Per-segment commentary cues
+  segments.forEach((seg, idx) => {
+    const timeLabel = `${seg.startSec.toFixed(2)}s ~ ${seg.endSec.toFixed(2)}s`;
+    let text = "";
+    if (style === "coach") {
+      if (idx === 0) {
+        text = `첫 번째 준비 구간입니다. 리더 척추 정렬은 ${fmt(seg.lSpine, 1, "도")}, 팔로워는 ${fmt(seg.fSpine, 1, "도")}로 중심축은 좋습니다. 다만 어깨 기울기가 리더 ${fmt(seg.lTilt, 1, "도")}, 팔로워 ${fmt(seg.fTilt, 1, "도")}로 측정되니 견갑골을 아래로 내리고 팔꿈치 수평을 먼저 고정하세요.`;
+      } else if (idx === 1) {
+        text = `두 번째 드라이브 구간에서는 중심이 ${seg.riseWord} 흐름을 보이며 무릎 각도가 리더 ${fmt(seg.lKnee, 0, "도")}, 팔로워 ${fmt(seg.fKnee, 0, "도")}입니다. 1박 로어링에서 발목과 무릎을 조금 더 깊게 압축해 바닥을 밀어내면 스윙 추진력이 살아납니다.`;
+      } else if (idx === 2) {
+        text = `세 번째 정점 구간에서 팔꿈치 각도가 평균 ${fmt(seg.lElbow, 0, "도")}로 다소 펴져 있습니다. 팔이 직선으로 잠기지 않도록 팔꿈치에 10도에서 15도 정도의 부드러운 곡선을 유지해 리드 신호를 유연하게 전달해 보세요.`;
+      } else {
+        text = `마무리 구간 안정성은 ${fmt(seg.stab, 1)}점, 커플 동기화 오차는 ${fmt(seg.syncDiff, 2, "퍼센트")}입니다. 다음 스텝으로 연결할 때 시선과 우측 바디 콘택트 압력을 끝까지 유지하는 연습을 반복해 주세요.`;
+      }
+    } else if (style === "broadcast") {
+      if (idx === 0) {
+        text = `도입부입니다! 두 선수가 ${fmt(seg.syncDiff, 2, "퍼센트")}의 정밀한 동기화 오차로 완벽하게 호흡을 맞추며 ${danceKo}의 첫 흐름을 열어갑니다.`;
+      } else if (idx === 1) {
+        text = `중반 스윙 구간으로 넘어갑니다! 무게중심이 ${seg.riseWord} 곡선을 그리며 리더 ${fmt(seg.lKnee, 0, "도")}, 팔로워 ${fmt(seg.fKnee, 0, "도")}의 무릎 탄성으로 부드럽게 플로어를 미끄러집니다.`;
+      } else if (idx === 2) {
+        text = `최고점 라인을 확인해 보세요! 안정성 ${fmt(seg.stab, 1)}점으로 흔들림 없는 중심축을 보여주며 우아한 상체 쉐이프를 유지하고 있습니다.`;
+      } else {
+        text = `마무리 연결 동작입니다! 중심 거리가 끝까지 흐트러지지 않으며 클로즈 홀드의 완성도를 높여 다음 프레이즈로 깔끔하게 이어갑니다.`;
+      }
+    } else {
+      // Standard WDSF Judge tone
+      if (idx === 0) {
+        text = `초반 준비 구간을 보겠습니다. 리더 척추 축 ${fmt(seg.lSpine, 1, "도")}, 팔로워 ${fmt(seg.fSpine, 1, "도")}로 어드레스 포이즈가 안정적입니다. 다만 어깨 수평 기울기는 리더 ${fmt(seg.lTilt, 1, "도")}, 팔로워 ${fmt(seg.fTilt, 1, "도")}로 나타나므로 스웨이 시 어깨 관절이 직접 꺾이지 않도록 유의해야 합니다.`;
+      } else if (idx === 1) {
+        text = `스윙 드라이브 구간입니다. 무게중심이 ${seg.riseWord} 추세로 이동하며 무릎 각도는 리더 ${fmt(seg.lKnee, 0, "도")}, 팔로워 ${fmt(seg.fKnee, 0, "도")}를 유지합니다. 발목 신전과 하체 압축의 대비를 분명히 보여주면 음악성 엠엠 점수를 더욱 높일 수 있습니다.`;
+      } else if (idx === 2) {
+        text = `정점 프레임 유지 구간입니다. 구간 안정성 ${fmt(seg.stab, 1)}점, 평균 팔꿈치 각도 ${fmt(seg.lElbow, 0, "도")}로 홀드 고정력은 우수하나, 팔꿈치가 145도 이상 펴지면 미세한 커넥션 흡수가 둔해질 수 있어 부드러운 아치형 텐션을 권장합니다.`;
+      } else {
+        text = `후반 연결 마무리 구간입니다. 커플 라이즈 앤 폴 동기화 오차가 ${fmt(seg.syncDiff, 2, "퍼센트")}로 매우 정교하게 일치합니다. 지연 하강으로 에너지를 부드럽게 회수하며 다음 마디로 이어지는 흐름이 돋보입니다.`;
+      }
+    }
+    cues.push({
+      timeSec: seg.startSec,
+      timeLabel,
+      title: seg.title,
+      text,
+    });
+  });
+
+  // 3. Final verdict cue
+  const distComment = Number.isFinite(distCv)
+    ? `커플 중심 거리 변동률은 ${distCv.toFixed(1)}퍼센트로 클로즈 홀드 커넥션이 매우 견고합니다.`
+    : "두 선수의 리듬 호흡이 안정적으로 유지되고 있습니다.";
+  const tiltAdvice =
+    (Number.isFinite(avgLTilt) && avgLTilt > 8) || (Number.isFinite(avgFTilt) && avgFTilt > 8)
+      ? "향후 연습에서는 어깨 수평 라인 안정화와 팔꿈치 아치 곡선 유지에 집중하시면 WDSF 기술 점수를 한 단계 끌어올릴 수 있습니다."
+      : "현재의 우수한 탑라인 안정성을 바탕으로 스윙 진폭과 음악적 강약 표현을 더욱 확장해 보시기 바랍니다.";
+
+  cues.push({
+    timeSec: Math.max(0, duration - 0.1),
+    timeLabel: `${duration.toFixed(2)}s · 심판 최종 총평`,
+    title: "전문 심판위원 종합 평가",
+    text: `최종 총평입니다. 종합 프레임 안정성 ${fmt(avgStab, 1)}점, ${distComment} ${tiltAdvice} 이상으로 댄스스포츠 전문 심판위원 동작 해설을 마칩니다.`,
+  });
+
+  return cues;
+}
+
+// Populate Korean TTS voices
+let availableKoreanVoices = [];
+function populateKoreanVoices() {
+  const voiceSelect = document.getElementById("demo-narr-voice");
+  if (!voiceSelect || typeof window.speechSynthesis === "undefined") return;
+  const allVoices = window.speechSynthesis.getVoices() || [];
+  const koVoices = allVoices.filter((v) => /^ko/i.test(v.lang));
+  availableKoreanVoices = koVoices.length ? koVoices : allVoices.slice(0, 6);
+
+  const prevVal = voiceSelect.value;
+  if (!availableKoreanVoices.length) {
+    voiceSelect.innerHTML = `<option value="">브라우저 기본 한국어 음성</option>`;
+    return;
+  }
+  voiceSelect.innerHTML = availableKoreanVoices
+    .map((v, idx) => `<option value="${idx}">${v.name} (${v.lang})</option>`)
+    .join("");
+  if (prevVal && Number(prevVal) < availableKoreanVoices.length) {
+    voiceSelect.value = prevVal;
+  }
+}
+
+if (typeof window.speechSynthesis !== "undefined") {
+  populateKoreanVoices();
+  window.speechSynthesis.onvoiceschanged = populateKoreanVoices;
+}
+
+function getSelectedVoice() {
+  const voiceSelect = document.getElementById("demo-narr-voice");
+  if (!availableKoreanVoices.length) return null;
+  const idx = Number(voiceSelect?.value || 0);
+  return availableKoreanVoices[idx] || availableKoreanVoices[0] || null;
+}
+
+function createAnalysisNarrationCorner(cfg) {
+  const segGrid = document.getElementById(cfg.segGridId);
+  const narrList = document.getElementById(cfg.narrListId);
+  const styleSel = document.getElementById(cfg.styleSelectId);
+  const rateSel = document.getElementById(cfg.rateSelectId);
+  const btnSync = document.getElementById(cfg.btnSyncId);
+  const btnPlay = document.getElementById(cfg.btnPlayId);
+  const btnPause = cfg.btnPauseId ? document.getElementById(cfg.btnPauseId) : null;
+  const btnStop = document.getElementById(cfg.btnStopId);
+  const btnCopy = document.getElementById(cfg.btnCopyId);
+  const btnTxt = document.getElementById(cfg.btnTxtId);
+  const tagEl = document.getElementById(cfg.tagId);
+  const captionEl = document.getElementById(cfg.captionId);
+  const videoEl = document.getElementById(cfg.videoId);
+
+  let currentRows = [];
+  let segments = [];
+  let cues = [];
+  let isSpeaking = false;
+  let isPaused = false;
+  let activeCueIdx = -1;
+  let playSessionId = 0;
+
+  function setSpeakingUI(speaking, paused = false) {
+    isSpeaking = speaking;
+    isPaused = paused;
+    if (btnPause) {
+      btnPause.disabled = !speaking;
+      btnPause.textContent = paused ? "▶ 재개" : "⏸ 일시정지";
+    }
+    if (btnStop) btnStop.disabled = !speaking;
+    if (tagEl) {
+      tagEl.classList.toggle("speaking", speaking && !paused);
+      tagEl.textContent = speaking ? (paused ? "PAUSED" : "ON AIR") : "READY";
+    }
+  }
+
+  function highlightActiveCue(idx) {
+    activeCueIdx = idx;
+    narrList?.querySelectorAll(".narr-cue-item").forEach((el, i) => {
+      el.classList.toggle("speaking", i === idx);
+      if (i === idx) {
+        el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
+    if (idx >= 0 && cues[idx] && captionEl) {
+      captionEl.textContent = `[${cues[idx].title}] ${cues[idx].text}`;
+    }
+  }
+
+  function highlightSegmentByTime(t) {
+    if (!segments.length || !segGrid) return;
+    let activeIdx = 0;
+    for (let i = 0; i < segments.length; i++) {
+      if (t >= segments[i].startSec) activeIdx = i;
+    }
+    segGrid.querySelectorAll(".segment-card").forEach((el, i) => {
+      el.classList.toggle("active", i === activeIdx);
+    });
+  }
+
+  function stopNarration() {
+    playSessionId++;
+    if (typeof window.speechSynthesis !== "undefined") {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingUI(false, false);
+    highlightActiveCue(-1);
+  }
+
+  function speakQueueFrom(startIdx, syncVideo) {
+    if (!cues.length) return;
+    if (typeof window.speechSynthesis === "undefined") {
+      if (captionEl) {
+        captionEl.textContent = "현재 브라우저는 Web Speech 음성 합성을 지원하지 않습니다. 아래 심판 해설 대본을 텍스트로 확인하거나 저장해 주세요.";
+      }
+      return;
+    }
+
+    stopNarration();
+    const mySession = playSessionId;
+    setSpeakingUI(true, false);
+
+    if (syncVideo && videoEl) {
+      const startSec = cues[startIdx]?.timeSec || 0;
+      if (Number.isFinite(videoEl.duration) && videoEl.duration > 0) {
+        videoEl.currentTime = Math.min(videoEl.duration, startSec);
+      }
+      videoEl.muted = true; // Lower video sound so judge narration is crystal clear
+      videoEl.play().catch(() => {});
+    }
+
+    const rate = Number(rateSel?.value || 1.0);
+    const voice = getSelectedVoice();
+
+    const speakNext = (idx) => {
+      if (mySession !== playSessionId) return;
+      if (idx >= cues.length) {
+        setSpeakingUI(false, false);
+        highlightActiveCue(-1);
+        if (captionEl) captionEl.textContent = "심판위원 동작 해설 나레이션이 완료되었습니다.";
+        return;
+      }
+
+      const cue = cues[idx];
+      highlightActiveCue(idx);
+      highlightSegmentByTime(cue.timeSec);
+
+      if (syncVideo && videoEl && Number.isFinite(videoEl.duration) && videoEl.duration > 0) {
+        // Gently sync video to cue timestamp when starting each movement phase
+        if (idx > 0 && idx < cues.length - 1) {
+          videoEl.currentTime = Math.min(videoEl.duration, cue.timeSec);
+          if (videoEl.paused) videoEl.play().catch(() => {});
+        }
+      }
+
+      const utter = new SpeechSynthesisUtterance(cue.text);
+      utter.lang = "ko-KR";
+      utter.rate = rate;
+      utter.pitch = 1.0;
+      if (voice) utter.voice = voice;
+
+      utter.onend = () => {
+        if (mySession !== playSessionId) return;
+        speakNext(idx + 1);
+      };
+      utter.onerror = () => {
+        if (mySession !== playSessionId) return;
+        setSpeakingUI(false, false);
+      };
+
+      window.speechSynthesis.speak(utter);
+    };
+
+    speakNext(startIdx);
+  }
+
+  function renderAll() {
+    if (!currentRows.length) return;
+    const danceKey = (wdsfDanceSelect?.value || "Waltz").trim();
+    const coupleId = (wdsfCoupleInput?.value || "C-001").trim() || "C-001";
+    const style = styleSel?.value || "judge";
+
+    segments = buildVideoSegments(currentRows);
+    cues = buildJudgeNarrationScript(currentRows, segments, style, danceKey, coupleId);
+
+    // Enable controls
+    [btnSync, btnPlay, btnCopy, btnTxt].forEach((b) => {
+      if (b) b.disabled = cues.length === 0;
+    });
+
+    if (segGrid) {
+      segGrid.innerHTML = segments
+        .map(
+          (s) => `
+          <button type="button" class="segment-card" data-seg-idx="${s.index}">
+            <div class="segment-top">
+              <span class="segment-time">${s.startSec.toFixed(2)}s – ${s.endSec.toFixed(2)}s</span>
+              <span class="segment-score">${fmt(s.stab, 1)}점</span>
+            </div>
+            <span class="segment-title">${s.title}</span>
+            <span class="segment-metrics">${s.riseWord} · L-Kn ${fmt(s.lKnee, 0, "°")} · F-Kn ${fmt(s.fKnee, 0, "°")}</span>
+            <span class="segment-summary">${s.summary}</span>
+          </button>`
+        )
+        .join("");
+
+      segGrid.querySelectorAll(".segment-card").forEach((card) => {
+        card.addEventListener("click", () => {
+          const i = Number(card.dataset.segIdx);
+          const seg = segments[i];
+          if (!seg) return;
+          if (videoEl && Number.isFinite(videoEl.duration) && videoEl.duration > 0) {
+            videoEl.currentTime = Math.min(videoEl.duration, seg.startSec);
+          }
+          highlightSegmentByTime(seg.startSec);
+          if (cfg.onSeekFrame) cfg.onSeekFrame(seg.startIdx);
+        });
+      });
+    }
+
+    if (narrList) {
+      narrList.innerHTML = cues
+        .map(
+          (c, i) => `
+          <li class="narr-cue-item" data-cue-idx="${i}">
+            <div class="narr-cue-head">
+              <span class="narr-cue-title">${c.title}</span>
+              <span class="narr-cue-time">${c.timeLabel}</span>
+            </div>
+            <p class="narr-cue-text">${c.text}</p>
+          </li>`
+        )
+        .join("");
+
+      narrList.querySelectorAll(".narr-cue-item").forEach((item) => {
+        item.addEventListener("click", () => {
+          const i = Number(item.dataset.cueIdx);
+          speakQueueFrom(i, true);
+        });
+      });
+    }
+
+    if (captionEl && cues.length) {
+      captionEl.textContent = `해설 준비 완료 (${cues.length}개 큐 · ${styleSel?.selectedOptions?.[0]?.textContent || "심판 해설"}). [▶ 영상+심판 해설 동시 재생]을 눌러 들어보세요.`;
+    }
+    highlightSegmentByTime(0);
+  }
+
+  styleSel?.addEventListener("change", () => {
+    stopNarration();
+    renderAll();
+  });
+
+  btnSync?.addEventListener("click", () => speakQueueFrom(0, true));
+  btnPlay?.addEventListener("click", () => speakQueueFrom(0, false));
+  btnStop?.addEventListener("click", () => {
+    stopNarration();
+    if (videoEl) videoEl.pause();
+    if (captionEl) captionEl.textContent = "심판위원 나레이션이 중지되었습니다.";
+  });
+  btnPause?.addEventListener("click", () => {
+    if (!isSpeaking || typeof window.speechSynthesis === "undefined") return;
+    if (isPaused) {
+      window.speechSynthesis.resume();
+      setSpeakingUI(true, false);
+    } else {
+      window.speechSynthesis.pause();
+      setSpeakingUI(true, true);
+    }
+  });
+
+  btnCopy?.addEventListener("click", async () => {
+    if (!cues.length) return;
+    const text = cues.map((c) => `[${c.timeLabel}] ${c.title}\n${c.text}`).join("\n\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      if (captionEl) captionEl.textContent = "심판위원 동작 해설 대본이 클립보드에 복사되었습니다.";
+    } catch {
+      if (captionEl) captionEl.textContent = "클립보드 복사를 지원하지 않는 환경입니다. [TXT 저장] 버튼을 이용해 주세요.";
+    }
+  });
+
+  btnTxt?.addEventListener("click", () => {
+    if (!cues.length) return;
+    const text = cues.map((c) => `[${c.timeLabel}] ${c.title}\n${c.text}`).join("\n\n");
+    const blob = new Blob(["\uFEFF" + text], { type: "text/plain;charset=utf-8;" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `dancesport_judge_narration_${cfg.prefix}.txt`;
+    a.click();
+  });
+
+  videoEl?.addEventListener("timeupdate", () => {
+    if (segments.length && !videoEl.paused) {
+      highlightSegmentByTime(videoEl.currentTime);
+    }
+  });
+
+  return {
+    update(rows) {
+      stopNarration();
+      currentRows = rows || [];
+      renderAll();
+    },
+    stop: stopNarration,
+  };
+}
+
+const demoAnalysisCorner = createAnalysisNarrationCorner({
+  prefix: "demo",
+  segGridId: "demo-segment-grid",
+  narrListId: "demo-narr-list",
+  styleSelectId: "demo-narr-style",
+  rateSelectId: "demo-narr-rate",
+  btnSyncId: "btn-demo-narr-sync",
+  btnPlayId: "btn-demo-narr-play",
+  btnPauseId: "btn-demo-narr-pause",
+  btnStopId: "btn-demo-narr-stop",
+  btnCopyId: "btn-demo-narr-copy",
+  btnTxtId: "btn-demo-narr-txt",
+  tagId: "demo-narr-tag",
+  captionId: "demo-narr-caption",
+  videoId: "demo-video",
+  onSeekFrame: (idx) => {
+    demoFrameIdx = idx;
+    redrawDemoCharts();
+  },
+});
+
+const liveAnalysisCorner = createAnalysisNarrationCorner({
+  prefix: "live",
+  segGridId: "live-segment-grid",
+  narrListId: "live-narr-list",
+  styleSelectId: "live-narr-style",
+  rateSelectId: "live-narr-rate",
+  btnSyncId: "btn-live-narr-sync",
+  btnPlayId: "btn-live-narr-play",
+  btnPauseId: null,
+  btnStopId: "btn-live-narr-stop",
+  btnCopyId: "btn-live-narr-copy",
+  btnTxtId: "btn-live-narr-txt",
+  tagId: "live-narr-tag",
+  captionId: "live-narr-caption",
+  videoId: "live-video",
+});
+
+// Keep demo judge narration synced when dance or couple changes in WDSF panel
+wdsfDanceSelect?.addEventListener("change", () => {
+  if (demoRows.length) demoAnalysisCorner.update(demoRows);
+});
+wdsfCoupleInput?.addEventListener("change", () => {
+  if (demoRows.length) demoAnalysisCorner.update(demoRows);
 });
 
 window.addEventListener("resize", () => {

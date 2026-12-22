@@ -159,6 +159,59 @@
         </div>
       </div>
 
+      <div class="corner-grid">
+        <div class="surface-panel">
+          <div class="panel-header">
+            <div>
+              <h3 class="panel-title">동영상 구간별 정밀 분석 코너</h3>
+              <span class="panel-subtitle">구간 카드를 클릭하면 해당 동작 시점으로 즉시 이동합니다</span>
+            </div>
+          </div>
+          <div id="demo-segment-grid" class="segment-grid"></div>
+        </div>
+
+        <div id="demo-narration-panel" class="surface-panel">
+          <div class="panel-header">
+            <div>
+              <h3 class="panel-title">댄스스포츠 전문 심판위원 동작 해설 · 나레이션</h3>
+              <span id="demo-narr-status" class="panel-subtitle">WDSF 국제심판 관점의 시점별 한국어 음성 해설 (Web Speech TTS)</span>
+            </div>
+            <div class="btn-group">
+              <button id="btn-demo-narr-copy" class="btn" type="button">대본 복사</button>
+              <button id="btn-demo-narr-txt" class="btn" type="button">TXT 저장</button>
+            </div>
+          </div>
+
+          <div class="narration-toolbar">
+            <select id="demo-narr-style" class="field-select" aria-label="해설 스타일 선택">
+              <option value="judge" selected>WDSF 국제심판 정밀 해설</option>
+              <option value="coach">현장 코치 집중 교정 해설</option>
+              <option value="broadcast">대회 중계 하이라이트 해설</option>
+            </select>
+            <select id="demo-narr-rate" class="field-select" aria-label="나레이션 속도">
+              <option value="0.88">0.88× 차분하게</option>
+              <option value="1.0" selected>1.0× 표준 속도</option>
+              <option value="1.12">1.12× 경쾌하게</option>
+            </select>
+            <select id="demo-narr-voice" class="field-select" aria-label="한국어 음성 선택"></select>
+          </div>
+
+          <div class="narration-toolbar">
+            <button id="btn-demo-narr-sync" class="btn btn-primary" type="button">▶ 영상+심판 해설 동시 재생</button>
+            <button id="btn-demo-narr-play" class="btn" type="button">▶ 해설만 듣기</button>
+            <button id="btn-demo-narr-pause" class="btn" type="button" disabled>⏸ 일시정지</button>
+            <button id="btn-demo-narr-stop" class="btn" type="button" disabled>■ 중지</button>
+          </div>
+
+          <div class="narr-caption-bar" aria-live="polite">
+            <span id="demo-narr-tag" class="narr-live-tag">READY</span>
+            <span id="demo-narr-caption">심판위원 해설 대기 중입니다. [▶ 영상+심판 해설 동시 재생] 또는 아래 해설 카드를 클릭해 들어보세요.</span>
+          </div>
+
+          <ul id="demo-narr-list" class="narr-cue-list"></ul>
+        </div>
+      </div>
+
       <div class="details-grid">
         <div class="surface-panel">
           <div class="panel-header">
@@ -402,6 +455,63 @@
               <canvas id="live-chart-knee" class="telemetry-canvas" width="540" height="112"></canvas>
             </div>
           </div>
+        </div>
+      </div>
+
+      <div class="corner-grid">
+        <div class="surface-panel">
+          <div class="panel-header">
+            <div>
+              <h3 class="panel-title">내 영상 구간별 정밀 분석 코너</h3>
+              <span class="panel-subtitle">AI 포즈 분석 완료 후 구간별 동작 지표가 자동 생성됩니다</span>
+            </div>
+          </div>
+          <div id="live-segment-grid" class="segment-grid">
+            <div class="segment-card">
+              <span class="segment-title">분석 대기 중</span>
+              <span class="segment-summary">영상을 선택·녹화한 뒤 [AI 포즈 분석 시작]을 실행하면 4개 동작 구간 분석 카드가 생성됩니다.</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="live-narration-panel" class="surface-panel">
+          <div class="panel-header">
+            <div>
+              <h3 class="panel-title">내 영상 전문 심판위원 동작 해설 · 나레이션</h3>
+              <span id="live-narr-status" class="panel-subtitle">분석된 내 영상의 수치로 심판위원 맞춤형 한국어 해설을 생성합니다</span>
+            </div>
+            <div class="btn-group">
+              <button id="btn-live-narr-copy" class="btn" type="button" disabled>대본 복사</button>
+              <button id="btn-live-narr-txt" class="btn" type="button" disabled>TXT 저장</button>
+            </div>
+          </div>
+
+          <div class="narration-toolbar">
+            <select id="live-narr-style" class="field-select" aria-label="내 영상 해설 스타일">
+              <option value="judge" selected>WDSF 국제심판 정밀 해설</option>
+              <option value="coach">현장 코치 집중 교정 해설</option>
+              <option value="broadcast">대회 중계 하이라이트 해설</option>
+            </select>
+            <select id="live-narr-rate" class="field-select" aria-label="내 영상 나레이션 속도">
+              <option value="0.88">0.88× 차분하게</option>
+              <option value="1.0" selected>1.0× 표준 속도</option>
+              <option value="1.12">1.12× 경쾌하게</option>
+            </select>
+            <button id="btn-live-narr-sync" class="btn btn-primary" type="button" disabled>▶ 영상+심판 해설 동시 재생</button>
+            <button id="btn-live-narr-play" class="btn" type="button" disabled>▶ 해설만 듣기</button>
+            <button id="btn-live-narr-stop" class="btn" type="button" disabled>■ 중지</button>
+          </div>
+
+          <div class="narr-caption-bar" aria-live="polite">
+            <span id="live-narr-tag" class="narr-live-tag">READY</span>
+            <span id="live-narr-caption">내 영상 AI 포즈 분석을 실행하면 심판위원 맞춤형 동작 해설 나레이션이 자동으로 준비됩니다.</span>
+          </div>
+
+          <ul id="live-narr-list" class="narr-cue-list">
+            <li class="narr-cue-item">
+              <p class="narr-cue-text">분석 완료 시 오프닝 · 구간별 동작 해설 · 종합 심사 총평 나레이션 큐가 이곳에 생성됩니다.</p>
+            </li>
+          </ul>
         </div>
       </div>
 
