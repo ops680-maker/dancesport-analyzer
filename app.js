@@ -1156,6 +1156,11 @@ btnCamToggle?.addEventListener("click", () => {
   else startCamera();
 });
 
+document.getElementById("btn-demo-go-record")?.addEventListener("click", () => {
+  document.getElementById("tab-btn-live")?.click();
+  document.getElementById("live-video-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
 btnRecStart?.addEventListener("click", startCameraRecording);
 btnRecStop?.addEventListener("click", stopCameraRecording);
 

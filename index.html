@@ -109,6 +109,7 @@
             <div class="btn-group">
               <button id="btn-speed-half" class="btn">0.5× 슬로우</button>
               <button id="btn-speed-normal" class="btn btn-toggle active">1.0× 정상</button>
+              <button id="btn-demo-go-record" class="btn btn-record" type="button">● 동영상 직접 녹화</button>
             </div>
             <span id="demo-time-readout" class="time-readout">Frame 1 / 90 · 0.00s</span>
           </div>
@@ -286,28 +287,10 @@
       </div>
 
       <div id="live-dropzone" class="upload-dropzone">
-        <h3>댄스스포츠 영상(.mp4, .webm, .mov)을 선택하거나 카메라로 직접 녹화하세요</h3>
-        <p>로컬 파일, 외부 링크(URL), 또는 카메라 직접 녹화로 영상을 준비해 브라우저에서 즉시 AI 포즈 분석을 실행합니다.</p>
+        <h3>댄스스포츠 영상(.mp4, .webm, .mov)을 선택하거나 링크 주소(URL)로 연결하세요</h3>
+        <p>로컬 파일 업로드, 외부 링크(URL) 연결, 또는 아래 동영상 화면 밑의 녹화 버튼으로 직접 촬영해 AI 포즈 분석을 실행합니다.</p>
         <input id="live-video-input" type="file" accept="video/*" hidden />
-        <div class="btn-group">
-          <button id="btn-live-pick" class="btn btn-primary" type="button">영상 파일 선택</button>
-          <button id="btn-cam-toggle" class="btn" type="button">카메라 켜기 (웹캠·모바일)</button>
-        </div>
-
-        <div class="cam-record-bar">
-          <button id="btn-rec-start" class="btn btn-record" type="button" disabled>● 녹화 시작</button>
-          <button id="btn-rec-stop" class="btn" type="button" disabled>■ 녹화 중지</button>
-          <button id="btn-cam-flip" class="btn" type="button" disabled>전면/후면 전환</button>
-          <button id="btn-rec-download" class="btn" type="button" disabled>녹화 원본 저장</button>
-          <label class="inline-check">
-            <input id="chk-rec-audio" type="checkbox" checked />
-            <span>마이크 오디오 포함</span>
-          </label>
-          <span id="rec-badge" class="rec-badge" aria-live="polite">
-            <span class="rec-dot"></span>
-            <span id="rec-timer">대기 00:00</span>
-          </span>
-        </div>
+        <button id="btn-live-pick" class="btn btn-primary" type="button">영상 파일 선택</button>
 
         <div class="url-connect-wrap">
           <div class="url-divider">또는 영상 링크 주소(URL) 연결</div>
@@ -327,14 +310,14 @@
       </div>
 
       <div class="status-banner">
-        <span id="live-status-text">대기 중: 영상 파일 선택, 링크 연결, [카메라 켜기] 녹화, 또는 [샘플 왈츠 영상으로 테스트] 버튼을 눌러주세요.</span>
+        <span id="live-status-text">대기 중: 영상 파일 선택, 링크 연결, 아래 동영상 밑 [카메라 켜기] 녹화, 또는 [샘플 왈츠 영상으로 테스트] 버튼을 눌러주세요.</span>
         <div class="progress-track">
           <div id="live-progress-fill" class="progress-fill"></div>
         </div>
       </div>
 
       <div class="workspace-grid">
-        <div class="surface-panel">
+        <div id="live-video-card" class="surface-panel">
           <div class="panel-header">
             <h3 class="panel-title">실시간 스켈레톤 오버레이</h3>
             <div class="btn-group">
@@ -355,6 +338,26 @@
           <div class="control-bar">
             <span class="panel-subtitle">Leader(청색) · Follower(적색) · 무게중심(황색)</span>
             <span id="live-frame-readout" class="time-readout">분석 프레임: 0</span>
+          </div>
+
+          <div class="cam-record-bar under-video">
+            <div class="cam-record-row">
+              <button id="btn-cam-toggle" class="btn btn-primary" type="button">카메라 켜기 (웹캠·모바일)</button>
+              <button id="btn-rec-start" class="btn btn-record" type="button" disabled>● 녹화 시작</button>
+              <button id="btn-rec-stop" class="btn" type="button" disabled>■ 녹화 중지</button>
+              <span id="rec-badge" class="rec-badge" aria-live="polite">
+                <span class="rec-dot"></span>
+                <span id="rec-timer">대기 00:00</span>
+              </span>
+            </div>
+            <div class="cam-record-row">
+              <button id="btn-cam-flip" class="btn" type="button" disabled>전면/후면 전환</button>
+              <button id="btn-rec-download" class="btn" type="button" disabled>녹화 원본 저장</button>
+              <label class="inline-check">
+                <input id="chk-rec-audio" type="checkbox" checked />
+                <span>마이크 오디오 포함</span>
+              </label>
+            </div>
           </div>
         </div>
 
