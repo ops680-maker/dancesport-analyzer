@@ -606,6 +606,76 @@ body {
   color: var(--ink-muted) !important;
 }
 
+/* Camera & Video Recording Controls */
+.cam-record-bar {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.btn-record {
+  background: var(--follower);
+  color: #ffffff;
+  border-color: var(--follower);
+}
+
+.btn-record:hover:not(:disabled) {
+  background: #a9263c;
+  border-color: #a9263c;
+}
+
+.rec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+}
+
+.rec-badge.active {
+  color: var(--follower);
+  border-color: rgba(200, 50, 75, 0.35);
+  background: var(--follower-soft);
+}
+
+.rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+}
+
+.rec-badge.active .rec-dot {
+  background: var(--follower);
+}
+
+.inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.inline-check input {
+  accent-color: var(--leader);
+  cursor: pointer;
+}
+
 .status-banner {
   padding: 10px 14px;
   border-radius: var(--radius-sm);

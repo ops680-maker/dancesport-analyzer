@@ -767,14 +767,18 @@ async function ensurePoseLandmarker() {
 }
 
 function loadLiveVideoSource(url, label) {
+  if (typeof stopCamera === "function") stopCamera(true);
   liveRunning = false;
   liveRows = [];
   liveBaseComL = null;
   liveBaseComF = null;
+  liveVideo.srcObject = null;
   liveVideo.src = url;
+  liveVideo.controls = true;
   liveVideo.load();
   btnLiveStart.disabled = false;
   btnLiveExportCsv.disabled = true;
+  if (btnLiveExportVideo) btnLiveExportVideo.disabled = true;
   liveProgressFill.style.width = "0%";
   liveFrameReadout.textContent = "분석 프레임: 0";
   liveStatusText.textContent = `영상 준비 완료: ${label} — [AI 포즈 분석 시작] 버튼을 눌러 실행하세요.`;
@@ -879,13 +883,17 @@ function loadLiveVideoFromUrl(rawUrl) {
 
   liveVideo.addEventListener("loadeddata", onLoaded, { once: true });
   liveVideo.addEventListener("error", onError, { once: true });
+  if (typeof stopCamera === "function") stopCamera(true);
   liveRunning = false;
   liveRows = [];
   liveBaseComL = null;
   liveBaseComF = null;
+  liveVideo.srcObject = null;
+  liveVideo.controls = true;
   liveVideo.src = res.url;
   liveVideo.load();
   btnLiveExportCsv.disabled = true;
+  if (btnLiveExportVideo) btnLiveExportVideo.disabled = true;
   liveProgressFill.style.width = "0%";
   liveFrameReadout.textContent = "분석 프레임: 0";
 }
@@ -931,15 +939,322 @@ liveDropzone.addEventListener("drop", (e) => {
   }
 });
 
+// ============================================================================
+// Camera & Video Recording (Webcam/Mobile + Skeleton Overlay Export)
+// ============================================================================
+const btnCamToggle = document.getElementById("btn-cam-toggle");
+const btnRecStart = document.getElementById("btn-rec-start");
+const btnRecStop = document.getElementById("btn-rec-stop");
+const btnCamFlip = document.getElementById("btn-cam-flip");
+const btnRecDownload = document.getElementById("btn-rec-download");
+const chkRecAudio = document.getElementById("chk-rec-audio");
+const recBadge = document.getElementById("rec-badge");
+const recTimerEl = document.getElementById("rec-timer");
+const chkRecordOverlay = document.getElementById("chk-record-overlay");
+const btnLiveExportVideo = document.getElementById("btn-live-export-video");
+
+let camStream = null;
+let camFacingMode = "environment";
+let camRecorder = null;
+let camChunks = [];
+let camRecTimerId = null;
+let camRecStartedAt = 0;
+let lastRawRecordedBlob = null;
+let lastRawRecordedExt = "webm";
+
+let overlayRecordCanvas = null;
+let overlayRecorder = null;
+let overlayChunks = [];
+let lastOverlayBlob = null;
+let lastOverlayExt = "webm";
+
+function pickSupportedRecorderMime(withAudio = true) {
+  if (typeof MediaRecorder === "undefined") return "";
+  const candidates = withAudio
+    ? [
+        "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+        "video/webm;codecs=vp9,opus",
+        "video/webm;codecs=vp8,opus",
+        "video/webm",
+        "video/mp4",
+      ]
+    : [
+        "video/mp4;codecs=avc1.42E01E",
+        "video/webm;codecs=vp9",
+        "video/webm;codecs=vp8",
+        "video/webm",
+        "video/mp4",
+      ];
+  for (const mime of candidates) {
+    if (MediaRecorder.isTypeSupported(mime)) return mime;
+  }
+  return "";
+}
+
+function formatRecDuration(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const mm = String(Math.floor(totalSec / 60)).padStart(2, "0");
+  const ss = String(totalSec % 60).padStart(2, "0");
+  return `${mm}:${ss}`;
+}
+
+function updateRecTimerUI(isRecording, elapsedMs = 0) {
+  if (!recBadge || !recTimerEl) return;
+  recBadge.classList.toggle("active", isRecording);
+  recTimerEl.textContent = isRecording ? `REC ${formatRecDuration(elapsedMs)}` : `대기 ${formatRecDuration(elapsedMs)}`;
+}
+
+function stopCamera(silent = false) {
+  if (camRecorder && camRecorder.state !== "inactive") {
+    try {
+      camRecorder.stop();
+    } catch {
+      // ignore
+    }
+  }
+  if (camRecTimerId) {
+    clearInterval(camRecTimerId);
+    camRecTimerId = null;
+  }
+  if (camStream) {
+    camStream.getTracks().forEach((t) => t.stop());
+    camStream = null;
+  }
+  if (liveVideo.srcObject) {
+    liveVideo.srcObject = null;
+  }
+  if (btnCamToggle) {
+    btnCamToggle.textContent = "카메라 켜기 (웹캠·모바일)";
+    btnCamToggle.classList.remove("active");
+  }
+  if (btnRecStart) btnRecStart.disabled = true;
+  if (btnRecStop) btnRecStop.disabled = true;
+  if (btnCamFlip) btnCamFlip.disabled = true;
+  updateRecTimerUI(false, 0);
+  if (!silent) {
+    liveStatusText.textContent = "카메라가 종료되었습니다.";
+  }
+}
+
+async function startCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    liveStatusText.textContent = "오류: 현재 브라우저는 카메라 접근(getUserMedia)을 지원하지 않습니다. HTTPS(Vercel) 또는 localhost 환경에서 실행해 주세요.";
+    return;
+  }
+  stopCamera(true);
+  liveRunning = false;
+  const ctx = liveCanvas.getContext("2d");
+  ctx.clearRect(0, 0, liveCanvas.width, liveCanvas.height);
+
+  const wantAudio = Boolean(chkRecAudio?.checked);
+  const videoConstraints = {
+    facingMode: { ideal: camFacingMode },
+    width: { ideal: 1280 },
+    height: { ideal: 720 },
+  };
+
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: wantAudio });
+  } catch (err) {
+    // Fallback to video-only if microphone permission or device failed
+    if (wantAudio) {
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+        liveStatusText.textContent = "안내: 마이크 접근이 불가해 영상 전용으로 카메라를 연결했습니다.";
+      } catch (err2) {
+        liveStatusText.textContent = `카메라 연결 실패: ${err2.message} (브라우저 카메라 권한 허용 여부를 확인해 주세요.)`;
+        return;
+      }
+    } else {
+      liveStatusText.textContent = `카메라 연결 실패: ${err.message} (브라우저 카메라 권한 허용 여부를 확인해 주세요.)`;
+      return;
+    }
+  }
+
+  liveVideo.controls = false;
+  liveVideo.src = "";
+  liveVideo.srcObject = camStream;
+  liveVideo.muted = true;
+  await liveVideo.play().catch(() => {});
+
+  btnCamToggle.textContent = "카메라 끄기";
+  btnCamToggle.classList.add("active");
+  btnRecStart.disabled = false;
+  btnRecStop.disabled = true;
+  btnCamFlip.disabled = false;
+  btnLiveStart.disabled = true;
+  updateRecTimerUI(false, 0);
+  liveStatusText.textContent = "카메라 준비 완료: [● 녹화 시작] 버튼을 눌러 댄스 영상을 녹화하세요.";
+}
+
+function startCameraRecording() {
+  if (!camStream) return;
+  if (typeof MediaRecorder === "undefined") {
+    liveStatusText.textContent = "오류: 현재 브라우저는 MediaRecorder 동영상 녹화를 지원하지 않습니다.";
+    return;
+  }
+  const hasAudio = camStream.getAudioTracks().length > 0;
+  const mimeType = pickSupportedRecorderMime(hasAudio);
+  const options = mimeType ? { mimeType } : {};
+
+  try {
+    camChunks = [];
+    camRecorder = new MediaRecorder(camStream, options);
+  } catch (err) {
+    liveStatusText.textContent = `녹화 초기화 실패: ${err.message}`;
+    return;
+  }
+
+  lastRawRecordedExt = (camRecorder.mimeType || mimeType || "").includes("mp4") ? "mp4" : "webm";
+  camRecorder.ondataavailable = (ev) => {
+    if (ev.data && ev.data.size > 0) camChunks.push(ev.data);
+  };
+  camRecorder.onstop = () => {
+    if (camRecTimerId) {
+      clearInterval(camRecTimerId);
+      camRecTimerId = null;
+    }
+    const elapsed = Date.now() - camRecStartedAt;
+    updateRecTimerUI(false, elapsed);
+
+    if (!camChunks.length) return;
+    const blobType = camRecorder.mimeType || (lastRawRecordedExt === "mp4" ? "video/mp4" : "video/webm");
+    lastRawRecordedBlob = new Blob(camChunks, { type: blobType });
+    if (btnRecDownload) btnRecDownload.disabled = false;
+
+    // Stop camera & load recorded clip directly into the AI Pose Analyzer
+    stopCamera(true);
+    if (liveObjectUrl) URL.revokeObjectURL(liveObjectUrl);
+    liveObjectUrl = URL.createObjectURL(lastRawRecordedBlob);
+    const sizeKb = (lastRawRecordedBlob.size / 1024).toFixed(0);
+    loadLiveVideoSource(liveObjectUrl, `카메라 녹화본 (${formatRecDuration(elapsed)}, ${sizeKb}KB)`);
+    liveStatusText.textContent =
+      `녹화 완료 (${formatRecDuration(elapsed)}, ${sizeKb}KB)! 바로 [AI 포즈 분석 시작]을 누르거나 [녹화 원본 저장]으로 다운로드하세요.`;
+  };
+
+  camRecorder.start(250);
+  camRecStartedAt = Date.now();
+  btnRecStart.disabled = true;
+  btnRecStop.disabled = false;
+  btnCamFlip.disabled = true;
+  updateRecTimerUI(true, 0);
+  camRecTimerId = setInterval(() => {
+    updateRecTimerUI(true, Date.now() - camRecStartedAt);
+  }, 250);
+  liveStatusText.textContent = "동영상 녹화 진행 중... 완료 시 [■ 녹화 중지] 버튼을 눌러주세요.";
+}
+
+function stopCameraRecording() {
+  if (camRecorder && camRecorder.state === "recording") {
+    btnRecStop.disabled = true;
+    camRecorder.stop();
+  }
+}
+
+btnCamToggle?.addEventListener("click", () => {
+  if (camStream) stopCamera(false);
+  else startCamera();
+});
+
+btnRecStart?.addEventListener("click", startCameraRecording);
+btnRecStop?.addEventListener("click", stopCameraRecording);
+
+btnCamFlip?.addEventListener("click", async () => {
+  camFacingMode = camFacingMode === "environment" ? "user" : "environment";
+  if (camStream) await startCamera();
+});
+
+btnRecDownload?.addEventListener("click", () => {
+  if (!lastRawRecordedBlob) return;
+  const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(lastRawRecordedBlob);
+  a.download = `dancesport_recorded_${ts}.${lastRawRecordedExt}`;
+  a.click();
+});
+
+// Skeleton Overlay Analysis Video Recorder Helpers
+function startOverlayRecording() {
+  lastOverlayBlob = null;
+  if (btnLiveExportVideo) btnLiveExportVideo.disabled = true;
+  if (!chkRecordOverlay?.checked || typeof MediaRecorder === "undefined") return;
+
+  const vw = liveVideo.videoWidth || 1280;
+  const vh = liveVideo.videoHeight || 720;
+  const scale = vw > 1280 ? 1280 / vw : 1;
+  overlayRecordCanvas = document.createElement("canvas");
+  overlayRecordCanvas.width = Math.round(vw * scale);
+  overlayRecordCanvas.height = Math.round(vh * scale);
+
+  try {
+    const stream = overlayRecordCanvas.captureStream(30);
+    const mimeType = pickSupportedRecorderMime(false);
+    overlayChunks = [];
+    overlayRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
+    lastOverlayExt = (overlayRecorder.mimeType || mimeType || "").includes("mp4") ? "mp4" : "webm";
+    overlayRecorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) overlayChunks.push(ev.data);
+    };
+    overlayRecorder.onstop = () => {
+      if (!overlayChunks.length) return;
+      const bType = overlayRecorder.mimeType || (lastOverlayExt === "mp4" ? "video/mp4" : "video/webm");
+      lastOverlayBlob = new Blob(overlayChunks, { type: bType });
+      if (btnLiveExportVideo) btnLiveExportVideo.disabled = false;
+    };
+    overlayRecorder.start(250);
+  } catch {
+    overlayRecorder = null;
+    overlayRecordCanvas = null;
+  }
+}
+
+function drawCompositeOverlayFrame(frameCount, timeSec, stabScore) {
+  if (!overlayRecordCanvas || !overlayRecorder || overlayRecorder.state !== "recording") return;
+  const ctx = overlayRecordCanvas.getContext("2d");
+  const w = overlayRecordCanvas.width;
+  const h = overlayRecordCanvas.height;
+  ctx.drawImage(liveVideo, 0, 0, w, h);
+  ctx.drawImage(liveCanvas, 0, 0, w, h);
+
+  // Subtle broadcast HUD stamp on recorded analysis video
+  ctx.fillStyle = "rgba(18, 22, 28, 0.72)";
+  ctx.fillRect(14, 14, 330, 32);
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = '600 13px "JetBrains Mono", monospace';
+  const scoreTxt = Number.isFinite(stabScore) ? `Score ${stabScore.toFixed(1)}` : "Score --";
+  ctx.fillText(`DANCESPORT AI  |  F:${frameCount}  ${timeSec.toFixed(2)}s  |  ${scoreTxt}`, 24, 34);
+}
+
+function stopOverlayRecording() {
+  if (overlayRecorder && overlayRecorder.state === "recording") {
+    try {
+      overlayRecorder.stop();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+btnLiveExportVideo?.addEventListener("click", () => {
+  if (!lastOverlayBlob) return;
+  const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(lastOverlayBlob);
+  a.download = `dancesport_skeleton_analysis_${ts}.${lastOverlayExt}`;
+  a.click();
+});
+
 btnLiveUseSample.addEventListener("click", () => {
   loadLiveVideoSource("./waltz_sample.mp4", "waltz_sample.mp4 (내장 샘플)");
 });
 
 btnLiveStart.addEventListener("click", async () => {
   try {
+    if (camStream) stopCamera(true);
     btnLiveStart.disabled = true;
     btnLiveStop.disabled = false;
     btnLiveExportCsv.disabled = true;
+    if (btnLiveExportVideo) btnLiveExportVideo.disabled = true;
     liveRows = [];
     liveBaseComL = null;
     liveBaseComF = null;
@@ -948,18 +1263,24 @@ btnLiveStart.addEventListener("click", async () => {
     liveRunning = true;
     liveVideo.currentTime = 0;
     await liveVideo.play();
-    liveStatusText.textContent = "실시간 AI 포즈 분석 진행 중...";
+    startOverlayRecording();
+    liveStatusText.textContent = chkRecordOverlay?.checked
+      ? "실시간 AI 포즈 분석 + 스켈레톤 영상 녹화 진행 중..."
+      : "실시간 AI 포즈 분석 진행 중...";
 
     let lastTimestampMs = -1;
     const step = () => {
       if (!liveRunning) return;
       if (liveVideo.ended || liveVideo.paused) {
         liveRunning = false;
+        stopOverlayRecording();
         btnLiveStart.disabled = false;
         btnLiveStop.disabled = true;
         btnLiveExportCsv.disabled = liveRows.length === 0;
         liveProgressFill.style.width = "100%";
-        liveStatusText.textContent = `분석 완료: 총 ${liveRows.length} 프레임 생체역학 지표 추출 완료`;
+        liveStatusText.textContent = chkRecordOverlay?.checked
+          ? `분석 및 스켈레톤 영상 녹화 완료: 총 ${liveRows.length} 프레임 (상단 [스켈레톤 영상 저장] · [분석 CSV 다운로드] 가능)`
+          : `분석 완료: 총 ${liveRows.length} 프레임 생체역학 지표 추출 완료`;
         renderFeedbackList(document.getElementById("live-feedback-list"), buildCoachingFeedback(liveRows));
         return;
       }
@@ -1009,6 +1330,8 @@ btnLiveStart.addEventListener("click", async () => {
           frame_stability_score: Number.isFinite(stab) ? Number(stab.toFixed(2)) : NaN,
         });
 
+        drawCompositeOverlayFrame(liveRows.length, liveVideo.currentTime, stab);
+
         liveFrameReadout.textContent = `분석 프레임: ${liveRows.length} (${liveVideo.currentTime.toFixed(2)}s)`;
         if (liveVideo.duration > 0) {
           liveProgressFill.style.width = `${Math.min(100, (liveVideo.currentTime / liveVideo.duration) * 100).toFixed(1)}%`;
@@ -1020,6 +1343,7 @@ btnLiveStart.addEventListener("click", async () => {
     requestAnimationFrame(step);
   } catch (err) {
     liveRunning = false;
+    stopOverlayRecording();
     btnLiveStart.disabled = false;
     btnLiveStop.disabled = true;
     liveStatusText.textContent = `오류: ${err.message}`;
@@ -1028,6 +1352,7 @@ btnLiveStart.addEventListener("click", async () => {
 
 btnLiveStop.addEventListener("click", () => {
   liveRunning = false;
+  stopOverlayRecording();
   liveVideo.pause();
   btnLiveStart.disabled = false;
   btnLiveStop.disabled = true;
