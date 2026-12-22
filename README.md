@@ -35,6 +35,10 @@ pip install -r requirements.txt
 
 # 4. 6단계 파이프라인 실행
 python dancesport_pipeline.py --video waltz_sample.mp4 --out analysis_output --model yolov8m-pose.pt
+
+# 5. WDSF AJS 심사 채점표 생성 (왈츠 / 라틴 차차차 등 10종목 지원)
+python wdsf_judging.py --bio analysis_output/3_biomechanics.csv --out analysis_output/7_wdsf_judging_sheet.csv --couple C-001 --dance Waltz
+python wdsf_judging.py --dance ChaChaCha --couple L-005
 ```
 
 ### 산출물 (`analysis_output/`)
@@ -43,3 +47,4 @@ python dancesport_pipeline.py --video waltz_sample.mp4 --out analysis_output --m
 3. `3_biomechanics.csv` — Rise & Fall, 어깨 기울기, 상체 수직도, 무릎/팔꿈치 각도, 커플 동기화, 안정성 점수
 4. `5_dancesport_dashboard_with_audio.mp4` — 스켈레톤·실시간 그래프 대시보드(FFmpeg 오디오 병합)
 5. `6_coaching_report.pdf` — 미니 그래프·비교표·스냅샷·코칭 피드백 포함 A4 1장 한글 PDF 리포트
+6. `7_wdsf_judging_sheet.csv` — WDSF AJS 4대 영역(TQ · MM · PS · CP, 40점 만점) 종목별 심사 채점표

@@ -556,6 +556,83 @@ body {
   transition: width 0.15s linear;
 }
 
+/* WDSF AJS Judging Panel */
+.wdsf-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.field-input,
+.field-select {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: var(--radius-sm);
+}
+
+.field-input {
+  width: 96px;
+  font-family: var(--font-mono);
+}
+
+.wdsf-score-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.wdsf-score-box {
+  background: var(--bg-subtle);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wdsf-score-box.total {
+  background: var(--accent-dark);
+  color: #ffffff;
+}
+
+.wdsf-code {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.wdsf-score-box.total .wdsf-code,
+.wdsf-score-box.total .wdsf-sub {
+  color: rgba(255, 255, 255, 0.76);
+}
+
+.wdsf-val {
+  font-family: var(--font-mono);
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.wdsf-sub {
+  font-size: 0.75rem;
+  color: var(--ink-secondary);
+}
+
+@media (max-width: 980px) {
+  .wdsf-score-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Footer */
 .site-footer {
   max-width: 1260px;

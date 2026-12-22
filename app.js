@@ -449,6 +449,7 @@ async function loadDemoData() {
 
     renderSummaryTable(document.getElementById("demo-summary-tbody"), demoRows);
     renderFeedbackList(document.getElementById("demo-feedback-list"), buildCoachingFeedback(demoRows));
+    renderWdsfJudgingPanel(demoRows);
     redrawDemoCharts();
   } catch (err) {
     document.getElementById("demo-feedback-list").innerHTML =
@@ -897,6 +898,207 @@ csvDropzone.addEventListener("drop", (e) => {
   if (e.dataTransfer?.files?.[0]) handleCsvFile(e.dataTransfer.files[0]);
 });
 document.getElementById("btn-csv-print").addEventListener("click", () => window.print());
+
+// ============================================================================
+// WDSF AJS (Absolute Judging System) Interactive Engine (Mirrors wdsf_judging.py)
+// ============================================================================
+const WDSF_RUBRICS = {
+  Waltz: { kr: "왈츠", disc: "Standard", rise: [3.5, 11.0], tilt: 8.0, spine: 9.0, knee: [145, 172], open: [2.0, 3.8], sync: 2.5, distCv: 0.14, speed: [25, 180] },
+  Tango: { kr: "탱고", disc: "Standard", rise: [0.5, 4.0], tilt: 7.0, spine: 8.0, knee: [135, 165], open: [1.9, 3.6], sync: 2.0, distCv: 0.12, speed: [30, 210] },
+  VienneseWaltz: { kr: "비엔나 왈츠", disc: "Standard", rise: [2.5, 9.0], tilt: 9.0, spine: 11.0, knee: [148, 174], open: [2.0, 3.8], sync: 2.8, distCv: 0.15, speed: [45, 260] },
+  SlowFoxtrot: { kr: "슬로우 폭스트롯", disc: "Standard", rise: [3.0, 9.5], tilt: 7.5, spine: 9.0, knee: [145, 172], open: [2.1, 3.9], sync: 2.2, distCv: 0.13, speed: [30, 200] },
+  Quickstep: { kr: "퀵스텝", disc: "Standard", rise: [4.0, 13.0], tilt: 9.5, spine: 11.0, knee: [142, 173], open: [2.0, 3.9], sync: 3.0, distCv: 0.16, speed: [50, 280] },
+  ChaChaCha: { kr: "차차차", disc: "Latin", rise: [1.0, 5.5], tilt: 11.0, spine: 10.0, knee: [155, 178], open: [1.8, 4.5], sync: 3.5, distCv: 0.30, speed: [35, 240] },
+  Samba: { kr: "삼바", disc: "Latin", rise: [3.0, 10.0], tilt: 12.0, spine: 11.0, knee: [140, 174], open: [1.8, 4.5], sync: 3.5, distCv: 0.28, speed: [40, 250] },
+  Rumba: { kr: "룸바", disc: "Latin", rise: [0.8, 4.5], tilt: 10.0, spine: 9.5, knee: [156, 179], open: [1.8, 4.6], sync: 3.0, distCv: 0.32, speed: [15, 140] },
+  PasoDoble: { kr: "파소도블레", disc: "Latin", rise: [1.0, 5.5], tilt: 9.0, spine: 10.0, knee: [150, 177], open: [2.0, 4.8], sync: 3.0, distCv: 0.28, speed: [35, 230] },
+  Jive: { kr: "자이브", disc: "Latin", rise: [2.5, 9.5], tilt: 13.0, spine: 12.0, knee: [132, 172], open: [1.7, 4.6], sync: 4.0, distCv: 0.34, speed: [55, 300] },
+};
+
+function stdOf(arr) {
+  if (arr.length < 2) return NaN;
+  const m = meanOf(arr);
+  return Math.sqrt(arr.reduce((acc, v) => acc + (v - m) ** 2, 0) / arr.length);
+}
+
+function quantizeAjs(v) {
+  const c = Math.max(1.0, Math.min(10.0, v));
+  return Math.round(c * 4) / 4;
+}
+
+function scoreRangeMatch(val, low, high, falloff) {
+  if (!Number.isFinite(val)) return 6.0;
+  if (val >= low && val <= high) return 9.5;
+  const dist = val < low ? low - val : val - high;
+  return Math.max(2.5, Math.min(9.5, 9.5 - (dist / Math.max(1e-6, falloff)) * 3.5));
+}
+
+function scoreUpperBound(val, idealMax, worstVal) {
+  if (!Number.isFinite(val)) return 6.0;
+  if (val <= idealMax) {
+    const bonus = 0.7 * (1.0 - val / Math.max(1e-6, idealMax));
+    return Math.max(8.8, Math.min(9.8, 9.0 + bonus));
+  }
+  const ratio = (val - idealMax) / Math.max(1e-6, worstVal - idealMax);
+  return Math.max(2.5, Math.min(9.0, 9.0 - ratio * 5.8));
+}
+
+function smoothnessIndex(arr) {
+  if (arr.length < 5) return 7.0;
+  const amp = Math.max(1e-3, rangeOf(arr));
+  let sumSq = 0;
+  for (let i = 0; i < arr.length - 2; i++) {
+    const d2 = arr[i + 2] - 2 * arr[i + 1] + arr[i];
+    sumSq += d2 * d2;
+  }
+  const rmsJerk = Math.sqrt(sumSq / (arr.length - 2)) / amp;
+  return Math.max(3.5, Math.min(9.6, 9.6 - rmsJerk * 18.0));
+}
+
+function classifyWdsfBand(total) {
+  if (total >= 36.0) return "World Class (9.0+)";
+  if (total >= 32.0) return "Championship Finalist (8.0–8.9)";
+  if (total >= 28.0) return "Semifinal / Open A (7.0–7.9)";
+  if (total >= 24.0) return "Quarterfinal / Open B (6.0–6.9)";
+  if (total >= 20.0) return "Developing / Class C (5.0–5.9)";
+  return "Foundation (<5.0)";
+}
+
+function evaluateWdsfAjs(rows, coupleId, danceKey) {
+  const r = WDSF_RUBRICS[danceKey] || WDSF_RUBRICS.Waltz;
+  const avgTilt = meanOf([meanOf(validNums(rows, "leader_shoulder_tilt_deg", true)), meanOf(validNums(rows, "follower_shoulder_tilt_deg", true))].filter(Number.isFinite));
+  const avgSpine = meanOf([meanOf(validNums(rows, "leader_spine_lean_deg")), meanOf(validNums(rows, "follower_spine_lean_deg"))].filter(Number.isFinite));
+  const avgKnee = meanOf([meanOf(validNums(rows, "leader_avg_knee_deg")), meanOf(validNums(rows, "follower_avg_knee_deg"))].filter(Number.isFinite));
+  const avgRiseAmp = meanOf([rangeOf(validNums(rows, "leader_rise_fall_pct")), rangeOf(validNums(rows, "follower_rise_fall_pct"))].filter(Number.isFinite));
+  const avgOpen = meanOf([meanOf(validNums(rows, "leader_frame_open_ratio")), meanOf(validNums(rows, "follower_frame_open_ratio"))].filter(Number.isFinite));
+  const avgSpeed = meanOf([meanOf(validNums(rows, "leader_com_speed_px_s")), meanOf(validNums(rows, "follower_com_speed_px_s"))].filter(Number.isFinite));
+  const syncDiff = meanOf(validNums(rows, "rise_sync_diff_pct"));
+  const distVals = validNums(rows, "couple_distance_norm");
+  const distMean = meanOf(distVals);
+  const distCv = Number.isFinite(distMean) && distMean > 1e-4 ? stdOf(distVals) / distMean : NaN;
+  const stabVals = validNums(rows, "frame_stability_score");
+  const stabMean = meanOf(stabVals);
+  const stabStd = stdOf(stabVals);
+  const riseSmooth = smoothnessIndex(validNums(rows, "leader_rise_fall_pct"));
+  const speedSmooth = smoothnessIndex(validNums(rows, "leader_com_speed_px_s"));
+
+  const sSpine = scoreUpperBound(avgSpine, r.spine, r.spine + 24.0);
+  const sTilt = scoreUpperBound(avgTilt, r.tilt, r.tilt + 42.0);
+  const sKnee = scoreRangeMatch(avgKnee, r.knee[0], r.knee[1], 25.0);
+  const sStab = Number.isFinite(stabMean) ? Math.max(3.0, Math.min(9.8, stabMean / 10.0)) : 6.5;
+
+  const tq = quantizeAjs(
+    r.disc === "Standard"
+      ? 0.30 * sSpine + 0.30 * sTilt + 0.20 * sKnee + 0.20 * sStab
+      : 0.28 * sSpine + 0.17 * sTilt + 0.35 * sKnee + 0.20 * sStab
+  );
+  const sRise = scoreRangeMatch(avgRiseAmp, r.rise[0], r.rise[1], 6.0);
+  const sSpeedFlow = scoreRangeMatch(avgSpeed, r.speed[0], r.speed[1], 120.0);
+  const mm = quantizeAjs(0.40 * sRise + 0.35 * riseSmooth + 0.25 * (0.5 * sSpeedFlow + 0.5 * speedSmooth));
+
+  const sSync = scoreUpperBound(syncDiff, r.sync, r.sync + 8.0);
+  const sDist = scoreUpperBound(distCv, r.distCv, r.distCv + 0.45);
+  const sStabCons = Number.isFinite(stabStd) ? scoreUpperBound(stabStd, 4.0, 22.0) : 7.5;
+  const ps = quantizeAjs(0.45 * sSync + 0.35 * sDist + 0.20 * sStabCons);
+
+  const sOpen = scoreRangeMatch(avgOpen, r.open[0], r.open[1], 2.2);
+  const cp = quantizeAjs(0.35 * sOpen + 0.35 * sSpeedFlow + 0.30 * (0.55 * sSpine + 0.45 * sStab));
+
+  const total = Number((tq + mm + ps + cp).toFixed(2));
+  const band = classifyWdsfBand(total);
+
+  const items = [
+    {
+      code: "TQ",
+      name: "Technical Qualities (기술적 완성도)",
+      score: tq.toFixed(2),
+      max: "10.00",
+      metrics: `spine=${fmt(avgSpine, 2, "deg")}; shoulder_tilt=${fmt(avgTilt, 2, "deg")}; knee=${fmt(avgKnee, 1, "deg")}; stability=${fmt(stabMean, 1)}`,
+      remark: `상체 축 ${fmt(avgSpine, 1, "°")} / 어깨 기울기 ${fmt(avgTilt, 1, "°")} / 무릎 ${fmt(avgKnee, 1, "°")} — ${tq >= 8.0 ? "자세·하체 정렬 우수" : avgTilt > r.tilt ? "어깨 수평 및 홀드 안정화 보완 필요" : "무릎 드라이브·코어 정렬 개선 권장"}`,
+    },
+    {
+      code: "MM",
+      name: "Movement to Music (음악성 및 리듬)",
+      score: mm.toFixed(2),
+      max: "10.00",
+      metrics: `rise_amp=${fmt(avgRiseAmp, 2, "%")}; smoothness=${riseSmooth.toFixed(2)}; speed=${fmt(avgSpeed, 1, "px/s")}`,
+      remark: `Rise&Fall 진폭 ${fmt(avgRiseAmp, 2, "%")} (권장 ${r.rise[0]}~${r.rise[1]}%), 궤적 매끄러움 ${riseSmooth.toFixed(1)}/10 — ${mm >= 8.0 ? `${r.kr} 리듬감과 수직 흐름이 안정적` : `${r.kr} 특유의 박자 강약과 수직 리듬 조절 필요`}`,
+    },
+    {
+      code: "PS",
+      name: "Partnering Skills (파트너링 및 호흡)",
+      score: ps.toFixed(2),
+      max: "10.00",
+      metrics: `rise_sync_diff=${fmt(syncDiff, 2, "%")}; dist_cv=${fmt(distCv, 3)}; stability_std=${fmt(stabStd, 2)}`,
+      remark: `커플 Rise 동기화 오차 ${fmt(syncDiff, 2, "%")}, 거리 변동계수(CV) ${fmt(distCv, 3)} — ${ps >= 8.0 ? "리더-팔로워 호흡 및 커넥션 매우 일관적" : "커플 중심 거리와 상승·하강 타이밍 동기화 보완 필요"}`,
+    },
+    {
+      code: "CP",
+      name: "Choreography & Presentation (안무 및 표현력)",
+      score: cp.toFixed(2),
+      max: "10.00",
+      metrics: `frame_open=${fmt(avgOpen, 2, "x")}; speed=${fmt(avgSpeed, 1, "px/s")}; spine=${fmt(avgSpine, 2, "deg")}`,
+      remark: `프레임 확장 비율 ${fmt(avgOpen, 2, "x")}, 평균 이동 속도 ${fmt(avgSpeed, 1, " px/s")} — ${cp >= 8.0 ? "시각적 라인과 무대 투사력이 균형 잡힘" : "공간 활용과 상체 쉐이프 표현력 강화 권장"}`,
+    },
+  ];
+  return { coupleId, danceKey, rubric: r, tq, mm, ps, cp, total, band, items, frames: rows.length };
+}
+
+let lastWdsfEval = null;
+const wdsfCoupleInput = document.getElementById("wdsf-couple-input");
+const wdsfDanceSelect = document.getElementById("wdsf-dance-select");
+
+function renderWdsfJudgingPanel(rows) {
+  if (!rows || !rows.length || !wdsfDanceSelect) return;
+  const coupleId = (wdsfCoupleInput?.value || "C-001").trim() || "C-001";
+  const danceKey = wdsfDanceSelect.value || "Waltz";
+  const ev = evaluateWdsfAjs(rows, coupleId, danceKey);
+  lastWdsfEval = ev;
+
+  document.getElementById("wdsf-score-tq").textContent = ev.tq.toFixed(2);
+  document.getElementById("wdsf-score-mm").textContent = ev.mm.toFixed(2);
+  document.getElementById("wdsf-score-ps").textContent = ev.ps.toFixed(2);
+  document.getElementById("wdsf-score-cp").textContent = ev.cp.toFixed(2);
+  document.getElementById("wdsf-score-total").textContent = ev.total.toFixed(2);
+  document.getElementById("wdsf-score-band").textContent = ev.band;
+  document.getElementById("wdsf-band-subtitle").textContent =
+    `${ev.coupleId} · ${ev.danceKey} (${ev.rubric.kr}, ${ev.rubric.disc}) 기준 · ${ev.frames}프레임 평가 완료`;
+
+  const tbody = document.getElementById("wdsf-sheet-tbody");
+  tbody.innerHTML = ev.items
+    .map(
+      (it) =>
+        `<tr><td><strong>${it.code}</strong> · ${it.name}</td><td class="num">${it.score} / ${it.max}</td><td>${it.remark}</td></tr>`
+    )
+    .join("");
+}
+
+wdsfDanceSelect?.addEventListener("change", () => renderWdsfJudgingPanel(demoRows));
+wdsfCoupleInput?.addEventListener("input", () => renderWdsfJudgingPanel(demoRows));
+
+document.getElementById("btn-wdsf-download")?.addEventListener("click", () => {
+  if (!lastWdsfEval) return;
+  const ev = lastWdsfEval;
+  const header = "couple_id,dance,dance_kr,discipline,criterion_code,criterion_name,score_10,max_score,key_metrics,judge_remark";
+  const esc = (s) => `"${String(s).replace(/"/g, '""')}"`;
+  const lines = [header];
+  for (const it of ev.items) {
+    lines.push([ev.coupleId, ev.danceKey, ev.rubric.kr, ev.rubric.disc, it.code, it.name, it.score, it.max, it.metrics, it.remark].map(esc).join(","));
+  }
+  lines.push(
+    [
+      ev.coupleId, ev.danceKey, ev.rubric.kr, ev.rubric.disc, "TOTAL",
+      `WDSF AJS Total (${ev.band})`, ev.total.toFixed(2), "40.00",
+      `frames=${ev.frames}; avg_criterion=${(ev.total / 4).toFixed(2)}/10`,
+      `종합 등급: ${ev.band} (TQ ${ev.tq.toFixed(2)} / MM ${ev.mm.toFixed(2)} / PS ${ev.ps.toFixed(2)} / CP ${ev.cp.toFixed(2)})`,
+    ].map(esc).join(",")
+  );
+  const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `7_wdsf_judging_sheet_${ev.coupleId}_${ev.danceKey}.csv`;
+  a.click();
+});
 
 window.addEventListener("resize", () => {
   redrawDemoCharts();
