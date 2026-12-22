@@ -285,10 +285,26 @@
       </div>
 
       <div id="live-dropzone" class="upload-dropzone">
-        <h3>댄스스포츠 영상(.mp4, .webm, .mov)을 선택하거나 끌어다 놓으세요</h3>
-        <p>영상은 외부 서버로 전송되지 않으며, 현재 브라우저에서 직접 분석됩니다.</p>
+        <h3>댄스스포츠 영상(.mp4, .webm, .mov)을 선택하거나 링크 주소(URL)로 연결하세요</h3>
+        <p>로컬 파일 업로드 또는 외부 영상 URL 연결을 통해 현재 브라우저에서 직접 AI 포즈 분석을 실행합니다.</p>
         <input id="live-video-input" type="file" accept="video/*" hidden />
         <button id="btn-live-pick" class="btn btn-primary">영상 파일 선택</button>
+
+        <div class="url-connect-wrap">
+          <div class="url-divider">또는 영상 링크 주소(URL) 연결</div>
+          <div class="url-input-row">
+            <input
+              id="live-url-input"
+              class="url-input"
+              type="url"
+              placeholder="https://example.com/waltz.mp4 또는 GitHub Raw · Dropbox · Google Drive 링크"
+              aria-label="분석할 영상 링크 주소"
+            />
+            <button id="btn-live-load-url" class="btn btn-primary" type="button">링크 연결</button>
+            <button id="btn-live-fill-sample-url" class="btn" type="button">샘플 링크 입력</button>
+          </div>
+          <p class="url-hint">직접 영상 URL(.mp4/.webm), GitHub Raw, Dropbox, Google Drive 링크를 자동 변환합니다. (브라우저 CORS 허용 링크 필요)</p>
+        </div>
       </div>
 
       <div class="status-banner">
@@ -309,7 +325,7 @@
           </div>
 
           <div class="video-stage">
-            <video id="live-video" playsinline muted crossorigin="anonymous"></video>
+            <video id="live-video" playsinline muted></video>
             <canvas id="live-overlay-canvas" class="canvas-overlay"></canvas>
           </div>
 
@@ -389,10 +405,30 @@
       </div>
 
       <div id="csv-dropzone" class="upload-dropzone">
-        <h3>3_biomechanics.csv 파일을 선택하거나 끌어다 놓으세요</h3>
-        <p>UTF-8 CSV 형식의 3단계 생체역학 출력 파일을 지원합니다.</p>
+        <h3>3_biomechanics.csv 파일을 선택하거나 링크 주소(URL)로 연결하세요</h3>
+        <p>UTF-8 CSV 파일 업로드 또는 GitHub · Google Sheets · Google Drive CSV 링크 연결을 지원합니다.</p>
         <input id="csv-file-input" type="file" accept=".csv,text/csv" hidden />
         <button id="btn-csv-pick" class="btn btn-primary">CSV 파일 선택</button>
+
+        <div class="url-connect-wrap">
+          <div class="url-divider">또는 CSV / Google Sheets 링크 주소(URL) 연결</div>
+          <div class="url-input-row">
+            <input
+              id="csv-url-input"
+              class="url-input"
+              type="url"
+              placeholder="https://raw.githubusercontent.com/.../3_biomechanics.csv 또는 Google Sheets 공유 링크"
+              aria-label="분석할 CSV 링크 주소"
+            />
+            <button id="btn-csv-load-url" class="btn btn-primary" type="button">링크 불러오기</button>
+            <button id="btn-csv-fill-sample-url" class="btn" type="button">샘플 CSV 링크 테스트</button>
+          </div>
+          <p class="url-hint">GitHub 파일 URL(blob → raw), Google Sheets(CSV 자동 내보내기), Dropbox, Google Drive 링크를 자동 변환합니다.</p>
+        </div>
+      </div>
+
+      <div class="status-banner">
+        <span id="csv-status-text">대기 중: CSV 파일을 업로드하거나 링크 주소를 입력해 불러오세요.</span>
       </div>
 
       <div class="kpi-strip">

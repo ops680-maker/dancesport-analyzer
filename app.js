@@ -780,6 +780,116 @@ function loadLiveVideoSource(url, label) {
   liveStatusText.textContent = `영상 준비 완료: ${label} — [AI 포즈 분석 시작] 버튼을 눌러 실행하세요.`;
 }
 
+function normalizeMediaUrl(rawInput, kind = "video") {
+  const trimmed = (rawInput || "").trim();
+  if (!trimmed) {
+    return { error: "링크 주소(URL)를 입력해 주세요." };
+  }
+
+  // Allow relative local URLs (e.g. ./waltz_sample.mp4)
+  if (trimmed.startsWith("./") || trimmed.startsWith("/")) {
+    return { url: trimmed, converted: false, label: trimmed };
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { error: "올바른 URL 형식이 아닙니다. https:// 로 시작하는 주소를 입력해 주세요." };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (kind === "video" && (host.includes("youtube.com") || host === "youtu.be")) {
+    return {
+      error: "유튜브 링크는 브라우저 보안(CORS) 정책상 직접 픽셀 추출이 제한됩니다. MP4 직접 링크·GitHub Raw URL을 입력하거나 로컬 파일을 선택해 주세요.",
+    };
+  }
+
+  // GitHub blob -> raw.githubusercontent.com (supports CORS directly)
+  const ghBlob = trimmed.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/(.+)$/i);
+  if (ghBlob) {
+    const rawUrl = `https://raw.githubusercontent.com/${ghBlob[1]}/${ghBlob[2]}/${ghBlob[3]}`;
+    return { url: rawUrl, converted: true, label: `GitHub Raw (${ghBlob[2]})` };
+  }
+
+  // Google Sheets -> CSV export URL
+  const sheetsMatch = trimmed.match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+  if (sheetsMatch && kind === "csv") {
+    const gidMatch = trimmed.match(/[#&?]gid=(\d+)/);
+    const gidParam = gidMatch ? `&gid=${gidMatch[1]}` : "";
+    const exportUrl = `https://docs.google.com/spreadsheets/d/${sheetsMatch[1]}/export?format=csv${gidParam}`;
+    return { url: exportUrl, converted: true, label: `Google Sheets (${sheetsMatch[1].slice(0, 8)}...)` };
+  }
+
+  // Google Drive file share URL -> direct download URL
+  const driveMatch =
+    trimmed.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/) ||
+    trimmed.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/);
+  if (driveMatch) {
+    const directUrl = `https://drive.google.com/uc?export=download&id=${driveMatch[1]}`;
+    return { url: directUrl, converted: true, label: `Google Drive (${driveMatch[1].slice(0, 8)}...)` };
+  }
+
+  // Dropbox share link -> direct raw/dl stream
+  if (host.includes("dropbox.com")) {
+    parsed.searchParams.delete("dl");
+    if (kind === "video") parsed.searchParams.set("raw", "1");
+    else parsed.searchParams.set("dl", "1");
+    return { url: parsed.toString(), converted: true, label: `Dropbox (${parsed.pathname.split("/").pop() || "file"})` };
+  }
+
+  const tail = parsed.pathname.split("/").filter(Boolean).pop() || host;
+  return { url: parsed.toString(), converted: false, label: decodeURIComponent(tail) };
+}
+
+function loadLiveVideoFromUrl(rawUrl) {
+  const res = normalizeMediaUrl(rawUrl, "video");
+  if (res.error) {
+    liveStatusText.textContent = `안내: ${res.error}`;
+    return;
+  }
+  if (liveObjectUrl) {
+    URL.revokeObjectURL(liveObjectUrl);
+    liveObjectUrl = null;
+  }
+  const resolvedUrl = new URL(res.url, window.location.href);
+  if (resolvedUrl.origin !== window.location.origin) {
+    liveVideo.crossOrigin = "anonymous";
+  } else {
+    liveVideo.removeAttribute("crossorigin");
+  }
+  liveStatusText.textContent = `링크 연결 중: ${res.label} ...`;
+  btnLiveStart.disabled = true;
+
+  const onLoaded = () => {
+    cleanup();
+    btnLiveStart.disabled = false;
+    liveStatusText.textContent = `링크 영상 연결 완료: ${res.label}${res.converted ? " (자동 변환)" : ""} — [AI 포즈 분석 시작] 버튼을 눌러 실행하세요.`;
+  };
+  const onError = () => {
+    cleanup();
+    btnLiveStart.disabled = true;
+    liveStatusText.textContent =
+      "링크 영상을 불러오지 못했습니다. 해당 주소가 직접 재생 가능한 MP4/WebM 파일이고 CORS(Access-Control-Allow-Origin)를 허용하는지 확인하거나, 로컬 파일로 업로드해 주세요.";
+  };
+  const cleanup = () => {
+    liveVideo.removeEventListener("loadeddata", onLoaded);
+    liveVideo.removeEventListener("error", onError);
+  };
+
+  liveVideo.addEventListener("loadeddata", onLoaded, { once: true });
+  liveVideo.addEventListener("error", onError, { once: true });
+  liveRunning = false;
+  liveRows = [];
+  liveBaseComL = null;
+  liveBaseComF = null;
+  liveVideo.src = res.url;
+  liveVideo.load();
+  btnLiveExportCsv.disabled = true;
+  liveProgressFill.style.width = "0%";
+  liveFrameReadout.textContent = "분석 프레임: 0";
+}
+
 btnLivePick.addEventListener("click", () => liveVideoInput.click());
 liveVideoInput.addEventListener("change", () => {
   const file = liveVideoInput.files?.[0];
@@ -787,6 +897,22 @@ liveVideoInput.addEventListener("change", () => {
   if (liveObjectUrl) URL.revokeObjectURL(liveObjectUrl);
   liveObjectUrl = URL.createObjectURL(file);
   loadLiveVideoSource(liveObjectUrl, file.name);
+});
+
+const liveUrlInput = document.getElementById("live-url-input");
+document.getElementById("btn-live-load-url")?.addEventListener("click", () => {
+  loadLiveVideoFromUrl(liveUrlInput?.value || "");
+});
+liveUrlInput?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    loadLiveVideoFromUrl(liveUrlInput.value);
+  }
+});
+document.getElementById("btn-live-fill-sample-url")?.addEventListener("click", () => {
+  const sampleUrl = new URL("./waltz_sample.mp4", window.location.href).href;
+  if (liveUrlInput) liveUrlInput.value = sampleUrl;
+  loadLiveVideoFromUrl(sampleUrl);
 });
 
 liveDropzone.addEventListener("dragover", (e) => {
@@ -974,42 +1100,94 @@ function redrawCsvCharts() {
   );
 }
 
+function handleCsvText(csvText, sourceLabel) {
+  const csvStatusText = document.getElementById("csv-status-text");
+  csvRows = parseCSV(String(csvText || ""));
+  if (!csvRows.length) {
+    if (csvStatusText) {
+      csvStatusText.textContent = "오류: CSV 데이터가 비어 있거나 올바른 생체역학 CSV 형식이 아닙니다.";
+    }
+    return;
+  }
+  document.getElementById("csv-meta-info").textContent = `${sourceLabel} · ${csvRows.length} 프레임`;
+  document.getElementById("csv-kpi-stability").textContent = fmt(
+    meanOf(validNums(csvRows, "frame_stability_score")),
+    1,
+    " 점"
+  );
+  document.getElementById("csv-kpi-tilt").textContent = fmt(
+    meanOf(validNums(csvRows, "leader_shoulder_tilt_deg", true)),
+    1,
+    "°"
+  );
+  document.getElementById("csv-kpi-knee").textContent = fmt(
+    meanOf(validNums(csvRows, "leader_avg_knee_deg")),
+    1,
+    "°"
+  );
+  document.getElementById("csv-kpi-sync").textContent = fmt(
+    meanOf(validNums(csvRows, "rise_sync_diff_pct")),
+    2,
+    " %"
+  );
+  renderSummaryTable(document.getElementById("csv-summary-tbody"), csvRows);
+  renderFeedbackList(document.getElementById("csv-feedback-list"), buildCoachingFeedback(csvRows));
+  redrawCsvCharts();
+  if (csvStatusText) {
+    csvStatusText.textContent = `불러오기 완료: ${sourceLabel} (${csvRows.length} 프레임 분석 완료)`;
+  }
+}
+
 function handleCsvFile(file) {
   const reader = new FileReader();
-  reader.onload = () => {
-    csvRows = parseCSV(String(reader.result || ""));
-    document.getElementById("csv-meta-info").textContent = `${file.name} · ${csvRows.length} 프레임`;
-    document.getElementById("csv-kpi-stability").textContent = fmt(
-      meanOf(validNums(csvRows, "frame_stability_score")),
-      1,
-      " 점"
-    );
-    document.getElementById("csv-kpi-tilt").textContent = fmt(
-      meanOf(validNums(csvRows, "leader_shoulder_tilt_deg", true)),
-      1,
-      "°"
-    );
-    document.getElementById("csv-kpi-knee").textContent = fmt(
-      meanOf(validNums(csvRows, "leader_avg_knee_deg")),
-      1,
-      "°"
-    );
-    document.getElementById("csv-kpi-sync").textContent = fmt(
-      meanOf(validNums(csvRows, "rise_sync_diff_pct")),
-      2,
-      " %"
-    );
-    renderSummaryTable(document.getElementById("csv-summary-tbody"), csvRows);
-    renderFeedbackList(document.getElementById("csv-feedback-list"), buildCoachingFeedback(csvRows));
-    redrawCsvCharts();
-  };
+  reader.onload = () => handleCsvText(reader.result, file.name);
   reader.readAsText(file, "utf-8");
+}
+
+async function loadCsvFromUrl(rawUrl) {
+  const csvStatusText = document.getElementById("csv-status-text");
+  const res = normalizeMediaUrl(rawUrl, "csv");
+  if (res.error) {
+    if (csvStatusText) csvStatusText.textContent = `안내: ${res.error}`;
+    return;
+  }
+  if (csvStatusText) csvStatusText.textContent = `CSV 링크 불러오는 중: ${res.label} ...`;
+  try {
+    const resp = await fetch(res.url);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const text = await resp.text();
+    if (/^\s*<!doctype html|^\s*<html/i.test(text)) {
+      throw new Error("CSV 대신 HTML 페이지가 반환되었습니다. 공개(링크가 있는 모든 사용자) 권한 또는 Raw CSV 주소를 확인해 주세요.");
+    }
+    handleCsvText(text, `${res.label}${res.converted ? " (링크 자동변환)" : ""}`);
+  } catch (err) {
+    if (csvStatusText) {
+      csvStatusText.textContent = `링크 불러오기 실패: ${err.message} (CORS 미허용 서버인 경우 CSV를 다운로드해 업로드해 주세요.)`;
+    }
+  }
 }
 
 document.getElementById("btn-csv-pick").addEventListener("click", () => csvFileInput.click());
 csvFileInput.addEventListener("change", () => {
   if (csvFileInput.files?.[0]) handleCsvFile(csvFileInput.files[0]);
 });
+
+const csvUrlInput = document.getElementById("csv-url-input");
+document.getElementById("btn-csv-load-url")?.addEventListener("click", () => {
+  loadCsvFromUrl(csvUrlInput?.value || "");
+});
+csvUrlInput?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    loadCsvFromUrl(csvUrlInput.value);
+  }
+});
+document.getElementById("btn-csv-fill-sample-url")?.addEventListener("click", () => {
+  const sampleCsvUrl = new URL("./analysis_output/3_biomechanics.csv", window.location.href).href;
+  if (csvUrlInput) csvUrlInput.value = sampleCsvUrl;
+  loadCsvFromUrl(sampleCsvUrl);
+});
+
 csvDropzone.addEventListener("dragover", (e) => {
   e.preventDefault();
   csvDropzone.classList.add("dragover");
@@ -1250,5 +1428,18 @@ window.addEventListener("resize", () => {
   redrawCsvCharts();
 });
 
-// Initialize Demo Tab
+// Initialize Demo Tab & Support ?video=<URL> / ?csv=<URL> Deep Links
 loadDemoData();
+
+const initParams = new URLSearchParams(window.location.search);
+const paramVideo = initParams.get("video");
+const paramCsv = initParams.get("csv");
+if (paramVideo) {
+  document.getElementById("tab-btn-live")?.click();
+  if (liveUrlInput) liveUrlInput.value = paramVideo;
+  loadLiveVideoFromUrl(paramVideo);
+} else if (paramCsv) {
+  document.getElementById("tab-btn-csv")?.click();
+  if (csvUrlInput) csvUrlInput.value = paramCsv;
+  loadCsvFromUrl(paramCsv);
+}
