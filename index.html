@@ -188,65 +188,58 @@
       <div class="surface-panel" style="margin-bottom: 22px;">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title">WDSF AJS 심사 채점표 (40점 만점 · 자동 산출)</h3>
-            <span id="wdsf-band-subtitle" class="panel-subtitle">종목별 생체역학 기준을 선택하면 TQ·MM·PS·CP 점수가 실시간 재계산됩니다.</span>
+            <h3 class="panel-title">WDSF AJS 공식 심사 채점표 (AI 참고 점수 + 심판 최종 입력)</h3>
+            <span id="wdsf-band-subtitle" class="panel-subtitle">종목별 DANCE_RULES 임계값에 따라 TQ·PS AI 참고 점수가 자동 환산되며, 심판 점수를 직접 입력해 CSV로 저장할 수 있습니다.</span>
           </div>
           <div class="wdsf-controls">
             <input id="wdsf-couple-input" class="field-input" type="text" value="C-001" aria-label="커플 번호" />
             <select id="wdsf-dance-select" class="field-select" aria-label="종목 선택">
-              <optgroup label="Standard (스탠다드)">
-                <option value="Waltz" selected>Waltz (왈츠)</option>
-                <option value="Tango">Tango (탱고)</option>
-                <option value="VienneseWaltz">VienneseWaltz (비엔나 왈츠)</option>
-                <option value="SlowFoxtrot">SlowFoxtrot (슬로우 폭스트롯)</option>
-                <option value="Quickstep">Quickstep (퀵스텝)</option>
-              </optgroup>
-              <optgroup label="Latin (라틴)">
-                <option value="ChaChaCha">ChaChaCha (차차차)</option>
-                <option value="Samba">Samba (삼바)</option>
-                <option value="Rumba">Rumba (룸바)</option>
-                <option value="PasoDoble">PasoDoble (파소도블레)</option>
-                <option value="Jive">Jive (자이브)</option>
-              </optgroup>
+              <option value="Waltz" selected>Waltz (왈츠)</option>
+              <option value="Tango">Tango (탱고)</option>
+              <option value="Rumba">Rumba (룸바)</option>
+              <option value="ChaChaCha">ChaChaCha (차차차)</option>
             </select>
-            <button id="btn-wdsf-download" class="btn btn-primary">채점표 CSV 다운로드</button>
+            <button id="btn-wdsf-download" class="btn btn-primary">7_wdsf_judging_sheet.csv 다운로드</button>
           </div>
         </div>
 
         <div class="wdsf-score-strip">
           <div class="wdsf-score-box">
-            <span class="wdsf-code">TQ · 기술적 완성도</span>
-            <span id="wdsf-score-tq" class="wdsf-val">--</span>
-            <span class="wdsf-sub">/ 10.00</span>
+            <span class="wdsf-code">TQ · Balance &amp; Posture</span>
+            <span id="wdsf-score-tq-bal" class="wdsf-val">--</span>
+            <span class="wdsf-sub">축 안정성 참고 (/10)</span>
           </div>
           <div class="wdsf-score-box">
-            <span class="wdsf-code">MM · 음악성 및 리듬</span>
-            <span id="wdsf-score-mm" class="wdsf-val">--</span>
-            <span class="wdsf-sub">/ 10.00</span>
+            <span class="wdsf-code">TQ · Frame &amp; Hold</span>
+            <span id="wdsf-score-tq-frm" class="wdsf-val">--</span>
+            <span class="wdsf-sub">팔꿈치 유지 참고 (/10)</span>
           </div>
           <div class="wdsf-score-box">
-            <span class="wdsf-code">PS · 파트너링 및 호흡</span>
+            <span class="wdsf-code">TQ · AI 종합 참고</span>
+            <span id="wdsf-score-tq-total" class="wdsf-val">--</span>
+            <span class="wdsf-sub">기술·자세 종합 (/10)</span>
+          </div>
+          <div class="wdsf-score-box">
+            <span class="wdsf-code">PS · Partnering Skill</span>
             <span id="wdsf-score-ps" class="wdsf-val">--</span>
-            <span class="wdsf-sub">/ 10.00</span>
-          </div>
-          <div class="wdsf-score-box">
-            <span class="wdsf-code">CP · 안무 및 표현력</span>
-            <span id="wdsf-score-cp" class="wdsf-val">--</span>
-            <span class="wdsf-sub">/ 10.00</span>
+            <span class="wdsf-sub">중심거리 CV 참고 (/10)</span>
           </div>
           <div class="wdsf-score-box total">
-            <span class="wdsf-code">WDSF AJS 합계</span>
-            <span id="wdsf-score-total" class="wdsf-val">--</span>
-            <span id="wdsf-score-band" class="wdsf-sub">/ 40.00</span>
+            <span class="wdsf-code">심판 입력 합계</span>
+            <span id="wdsf-judge-sum" class="wdsf-val">--</span>
+            <span id="wdsf-score-band" class="wdsf-sub">수동 입력 시 자동 합산</span>
           </div>
         </div>
 
         <table class="data-table">
           <thead>
             <tr>
-              <th>항목</th>
-              <th>점수</th>
-              <th>심사 코멘트 (생체역학 근거)</th>
+              <th>WDSF 영역</th>
+              <th>세부 항목</th>
+              <th>AI 측정값</th>
+              <th>AI 참고(10)</th>
+              <th>심판 최종(10)</th>
+              <th>비고 (Notes)</th>
             </tr>
           </thead>
           <tbody id="wdsf-sheet-tbody"></tbody>

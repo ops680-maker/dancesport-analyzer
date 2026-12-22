@@ -1,6 +1,6 @@
-﻿couple_id,dance,dance_kr,discipline,criterion_code,criterion_name,score_10,max_score,key_metrics,judge_remark
-C-001,Waltz,왈츠,Standard,TQ,Technical Qualities (기술적 완성도),7.50,10.00,spine=3.09deg; shoulder_tilt=40.66deg; knee=171.9deg; stability=65.0,상체 축 3.1° / 어깨 기울기 40.7° / 무릎 171.9° — 어깨 수평 및 홀드 안정화 보완 필요
-C-001,Waltz,왈츠,Standard,MM,Movement to Music (음악성 및 리듬),9.50,10.00,rise_amp=5.24%; smoothness=9.60; speed=32.7px/s,"Rise&Fall 진폭 5.24% (권장 3.5~11.0%), 궤적 매끄러움 9.6/10 — 왈츠 리듬감과 수직 흐름이 안정적"
-C-001,Waltz,왈츠,Standard,PS,Partnering Skills (파트너링 및 호흡),9.75,10.00,rise_sync_diff=0.02%; dist_cv=0.001; stability_std=0.03,"커플 Rise 동기화 오차 0.02%, 거리 변동계수(CV) 0.001 — 리더-팔로워 호흡 및 커넥션 매우 일관적"
-C-001,Waltz,왈츠,Standard,CP,Choreography & Presentation (안무 및 표현력),9.00,10.00,frame_open=3.44x; speed=32.7px/s; spine=3.09deg,"프레임 확장 비율 3.44x, 평균 이동 속도 32.7 px/s — 시각적 라인과 무대 투사력이 균형 잡힘"
-C-001,Waltz,왈츠,Standard,TOTAL,WDSF AJS Total (Championship Finalist (8.0–8.9)),35.75,40.00,frames=90; avg_criterion=8.94/10,종합 등급: Championship Finalist (8.0–8.9) (TQ 7.50 / MM 9.50 / PS 9.75 / CP 9.00)
+﻿Couple_ID,Dance,WDSF_Criterion,Sub_Item,AI_Metric,AI_Ref_Score(10),Judge_Final_Score(10),Notes
+C-001,Waltz,1. Technical Quality (TQ),Balance & Posture (축 안정성),L:0.1° / F:0.2°,9.5,,회전 중 코어·하체 지지 확인
+C-001,Waltz,1. Technical Quality (TQ),Frame & Hold (팔꿈치 유지),L:1.2° / F:1.0°,9.5,,TQ AI 종합 참고: 9.5점
+C-001,Waltz,2. Movement to Music (MM),Timing & Musicality (박자·음악성),수동 심사,,,오디오 재생과 함께 템포·강약 평가
+C-001,Waltz,3. Partnering Skill (PS),Connection & Distance (연결감),중심거리 CV 0.1%,9.5,,클로즈 홀드 간격 유지·리드/팔로우
+C-001,Waltz,4. Choreography & Presentation (CP),Floorcraft & Expression (안무·표현),수동 심사,,,"공간 활용, 시선, 종목 캐릭터 표현"

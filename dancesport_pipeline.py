@@ -888,6 +888,8 @@ def _extract_dancer_biomech(df_d: pd.DataFrame, height: int, fps: float) -> pd.D
         "left_knee_deg": np.round(l_knee, 2),
         "right_knee_deg": np.round(r_knee, 2),
         "avg_knee_deg": np.round(avg_knee, 2),
+        "left_elbow_deg": np.round(l_elbow, 2),
+        "right_elbow_deg": np.round(r_elbow, 2),
         "avg_elbow_deg": np.round(avg_elbow, 2),
         "frame_open_ratio": np.round(frame_open, 3),
         "com_speed_px_s": np.round(speed, 2),
@@ -923,14 +925,16 @@ def run_stage3_biomechanics(
             for col in [
                 "com_x", "com_y", "com_y_norm", "rise_fall_pct",
                 "shoulder_tilt_deg", "spine_lean_deg", "avg_knee_deg",
-                "avg_elbow_deg", "frame_open_ratio", "com_speed_px_s",
+                "left_elbow_deg", "right_elbow_deg", "avg_elbow_deg",
+                "frame_open_ratio", "com_speed_px_s",
             ]:
                 df_bio[f"{prefix}_{col}"] = d_df[col].to_numpy()
         else:
             for col in [
                 "com_x", "com_y", "com_y_norm", "rise_fall_pct",
                 "shoulder_tilt_deg", "spine_lean_deg", "avg_knee_deg",
-                "avg_elbow_deg", "frame_open_ratio", "com_speed_px_s",
+                "left_elbow_deg", "right_elbow_deg", "avg_elbow_deg",
+                "frame_open_ratio", "com_speed_px_s",
             ]:
                 df_bio[f"{prefix}_{col}"] = np.nan
 
