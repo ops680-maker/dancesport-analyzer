@@ -47,6 +47,8 @@ from scipy.interpolate import CubicSpline, PchipInterpolator
 from scipy.optimize import linear_sum_assignment
 from ultralytics import YOLO
 
+from wdsf_judging import DANCE_RULES, build_wdsf_judging_sheet
+
 # =============================================================================
 # Constants & COCO-17 Skeleton Definitions
 # =============================================================================
@@ -1748,6 +1750,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--model", type=str, default="yolov8m-pose.pt", help="YOLOv8-Pose 모델 경로/이름 (기본값: yolov8m-pose.pt)")
     parser.add_argument("--conf", type=float, default=0.25, help="객체 검출 신뢰도 임계값 (기본값: 0.25)")
     parser.add_argument("--kpt-conf", type=float, default=0.30, help="키포인트 유효성 임계값 (기본값: 0.30)")
+    parser.add_argument("--couple", type=str, default="C-001", help="WDSF 심사 채점표 커플 ID (기본값: C-001)")
+    parser.add_argument(
+        "--dance",
+        type=str,
+        default="Waltz",
+        choices=list(DANCE_RULES.keys()),
+        help="WDSF 심사 채점표 종목 (기본값: Waltz)",
+    )
     return parser.parse_args()
 
 
@@ -1764,11 +1774,12 @@ def main() -> int:
     t_start = time.time()
 
     print("=" * 72)
-    print("  DANCESPORT ANALYZER - 6-STAGE AUTOMATED PIPELINE")
+    print("  DANCESPORT ANALYZER - 7-STAGE AUTOMATED PIPELINE (+ WDSF AJS)")
     print("=" * 72)
     print(f"  - 입력 영상 : {video_path}")
     print(f"  - 출력 폴더 : {out_dir}")
     print(f"  - 포즈 모델 : {args.model}")
+    print(f"  - 심사 기준 : {args.dance} (Couple ID: {args.couple})")
 
     # Stage 1
     df_raw, meta = run_stage1_tracking(video_path, args.model, out_dir, conf_thresh=args.conf)
@@ -1788,11 +1799,22 @@ def main() -> int:
     # Stage 6
     pdf_path = run_stage6_pdf_report(video_path, df_bio, meta, snapshot_path, audio_msg, out_dir)
 
+    # Stage 7: WDSF AJS Judging Sheet
+    bio_csv = os.path.join(str(out_dir), "3_biomechanics.csv")
+    judging_csv = os.path.join(str(out_dir), "7_wdsf_judging_sheet.csv")
+    build_wdsf_judging_sheet(
+        bio_csv=bio_csv,
+        output_csv=judging_csv,
+        couple_id=args.couple,
+        dance_style=args.dance,
+    )
+
     elapsed = time.time() - t_start
     print("\n" + "=" * 72)
-    print(f"  전체 6단계 파이프라인 완료! (총 소요 시간: {elapsed:.2f}초)")
+    print(f"  전체 파이프라인 완료! (총 소요 시간: {elapsed:.2f}초)")
     print(f"  - 최종 대시보드 영상 : {final_mp4.name} (오디오 병합: {'예' if has_audio else '아니오'})")
     print(f"  - 최종 PDF 리포트    : {pdf_path.name}")
+    print(f"  - WDSF 심사 채점표   : {Path(judging_csv).name}")
     print("=" * 72)
     return 0
 
