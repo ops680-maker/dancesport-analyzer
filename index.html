@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dancesport Biomechanics Analyzer — AI 댄스스포츠 생체역학 대시보드</title>
+  <meta
+    name="description"
+    content="YOLOv8-Pose + ByteTrack 6단계 댄스스포츠 생체역학 파이프라인 분석 결과 대시보드 및 브라우저 실시간 포즈 테스트 도구"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23182230'/%3E%3Ccircle cx='12' cy='12' r='3' fill='%2338bdf8'/%3E%3Ccircle cx='20' cy='12' r='3' fill='%23fb7185'/%3E%3Cpath d='M12 15v9M20 15v9M12 18h8' stroke='%23f8fafc' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E"
+  />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-block">
+        <h1 class="brand-title">Dancesport Analyzer</h1>
+        <span class="brand-sub">6-Stage Biomechanics Pipeline</span>
+      </div>
+      <nav class="nav-tabs" role="tablist" aria-label="분석 모드 전환">
+        <button id="tab-btn-demo" class="nav-tab active" role="tab" aria-selected="true" data-tab="demo">
+          데모 분석 대시보드
+        </button>
+        <button id="tab-btn-live" class="nav-tab" role="tab" aria-selected="false" data-tab="live">
+          내 영상 AI 포즈 테스트
+        </button>
+        <button id="tab-btn-csv" class="nav-tab" role="tab" aria-selected="false" data-tab="csv">
+          로컬 CSV 리포트 뷰어
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <!-- ================================================================ -->
+    <!-- TAB 1: Preloaded 6-Stage Python Pipeline Demo Dashboard          -->
+    <!-- ================================================================ -->
+    <section id="panel-demo" class="tab-panel active" role="tabpanel">
+      <div class="page-intro">
+        <div>
+          <h2>왈츠(Waltz) 6단계 생체역학 분석 결과</h2>
+          <p>
+            YOLOv8m-Pose · ByteTrack · 의상 색상 Re-ID · 뼈 길이 제약/스플라인/2D 칼만 복원 결과를 영상과 동기화된 그래프로 확인합니다.
+          </p>
+        </div>
+        <div class="btn-group">
+          <button id="btn-toggle-pdf" class="btn">A4 PDF 리포트 미리보기</button>
+          <a class="btn btn-primary" href="./analysis_output/6_coaching_report.pdf" download>
+            PDF 리포트 다운로드
+          </a>
+        </div>
+      </div>
+
+      <div class="kpi-strip">
+        <article class="kpi-card">
+          <span class="kpi-label">종합 프레임 안정성</span>
+          <span id="demo-kpi-stability" class="kpi-value stability">--</span>
+          <span class="kpi-note">100점 만점 기준 평균</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Leader 평균 어깨 기울기</span>
+          <span id="demo-kpi-tilt" class="kpi-value leader">--</span>
+          <span class="kpi-note">절대값 평균 (0°에 가까울수록 수평)</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Leader 평균 무릎 굴곡</span>
+          <span id="demo-kpi-knee" class="kpi-value">--</span>
+          <span class="kpi-note">하체 드라이브 및 로어링 지표</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">커플 Rise 동기화 오차</span>
+          <span id="demo-kpi-sync" class="kpi-value follower">--</span>
+          <span class="kpi-note">Leader–Follower 수직 리듬 차이</span>
+        </article>
+      </div>
+
+      <div class="workspace-grid">
+        <div class="surface-panel">
+          <div class="panel-header">
+            <h3 class="panel-title">분석 영상 재생기</h3>
+            <div class="btn-group">
+              <button id="btn-src-dashboard" class="btn btn-toggle active">대시보드 영상 (오디오)</button>
+              <button id="btn-src-raw" class="btn btn-toggle">원본 영상</button>
+            </div>
+          </div>
+
+          <div class="video-stage">
+            <video
+              id="demo-video"
+              src="./analysis_output/5_dancesport_dashboard_with_audio.mp4"
+              controls
+              playsinline
+              preload="metadata"
+            ></video>
+          </div>
+
+          <div class="control-bar">
+            <div class="btn-group">
+              <button id="btn-speed-half" class="btn">0.5× 슬로우</button>
+              <button id="btn-speed-normal" class="btn btn-toggle active">1.0× 정상</button>
+            </div>
+            <span id="demo-time-readout" class="time-readout">Frame 1 / 90 · 0.00s</span>
+          </div>
+        </div>
+
+        <div class="surface-panel">
+          <div class="panel-header">
+            <h3 class="panel-title">실시간 동기화 생체역학 그래프</h3>
+            <span class="panel-subtitle">그래프 클릭 시 해당 시점으로 이동</span>
+          </div>
+
+          <div class="charts-stack">
+            <div class="chart-block">
+              <div class="chart-meta">
+                <span class="chart-name">1. Rise &amp; Fall (무게중심 변동 %)</span>
+                <span class="chart-legend">
+                  <span id="demo-val-rise-l" class="legend-leader">L: --</span>
+                  <span id="demo-val-rise-f" class="legend-follower">F: --</span>
+                </span>
+              </div>
+              <canvas id="demo-chart-rise" class="telemetry-canvas" width="540" height="112"></canvas>
+            </div>
+
+            <div class="chart-block">
+              <div class="chart-meta">
+                <span class="chart-name">2. 어깨 수평 기울기 (°)</span>
+                <span class="chart-legend">
+                  <span id="demo-val-tilt-l" class="legend-leader">L: --</span>
+                  <span id="demo-val-tilt-f" class="legend-follower">F: --</span>
+                </span>
+              </div>
+              <canvas id="demo-chart-tilt" class="telemetry-canvas" width="540" height="112"></canvas>
+            </div>
+
+            <div class="chart-block">
+              <div class="chart-meta">
+                <span class="chart-name">3. 무릎 굴곡 (°) &amp; 프레임 안정성</span>
+                <span class="chart-legend">
+                  <span id="demo-val-knee-l" class="legend-leader">L-Kn: --</span>
+                  <span id="demo-val-knee-f" class="legend-follower">F-Kn: --</span>
+                  <span id="demo-val-stab" class="legend-stability">Score: --</span>
+                </span>
+              </div>
+              <canvas id="demo-chart-knee" class="telemetry-canvas" width="540" height="112"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="details-grid">
+        <div class="surface-panel">
+          <div class="panel-header">
+            <h3 class="panel-title">댄서별 세부 생체역학 요약</h3>
+            <span class="panel-subtitle">Leader (ID 1) vs Follower (ID 2)</span>
+          </div>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>생체역학 항목</th>
+                <th>Leader (ID 1)</th>
+                <th>Follower (ID 2)</th>
+              </tr>
+            </thead>
+            <tbody id="demo-summary-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="surface-panel">
+          <div class="panel-header">
+            <h3 class="panel-title">맞춤형 AI 코칭 피드백</h3>
+            <span class="panel-subtitle">CSV 수치 기반 자동 생성</span>
+          </div>
+          <ul id="demo-feedback-list" class="feedback-list"></ul>
+        </div>
+      </div>
+
+      <div class="surface-panel">
+        <div class="deliverables-bar">
+          <div>
+            <h3 class="panel-title">파이프라인 5종 산출물 다운로드</h3>
+            <span class="panel-subtitle">Python 6단계 파이프라인(`dancesport_pipeline.py`) 실행 결과 파일</span>
+          </div>
+          <div class="btn-group">
+            <a class="btn" href="./analysis_output/1_raw_keypoints.csv" download>1_raw_keypoints.csv</a>
+            <a class="btn" href="./analysis_output/2_restored_keypoints.csv" download>2_restored_keypoints.csv</a>
+            <a class="btn" href="./analysis_output/3_biomechanics.csv" download>3_biomechanics.csv</a>
+            <a class="btn" href="./analysis_output/5_dancesport_dashboard_with_audio.mp4" download>대시보드 MP4</a>
+            <a class="btn btn-primary" href="./analysis_output/6_coaching_report.pdf" download>A4 코칭 PDF</a>
+          </div>
+        </div>
+        <div id="pdf-preview-wrap" class="pdf-frame-wrap">
+          <iframe src="./analysis_output/6_coaching_report.pdf" title="A4 코칭 피드백 PDF 리포트"></iframe>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- TAB 2: In-Browser AI Pose Analysis (MediaPipe Tasks Vision)      -->
+    <!-- ================================================================ -->
+    <section id="panel-live" class="tab-panel" role="tabpanel">
+      <div class="page-intro">
+        <div>
+          <h2>내 영상 브라우저 AI 포즈 테스트</h2>
+          <p>
+            서버 업로드 없이 브라우저 내 MediaPipe Pose(WebAssembly/WebGL)로 최대 2명의 스켈레톤과 생체역학 지표를 실시간 추출합니다.
+          </p>
+        </div>
+        <div class="btn-group">
+          <button id="btn-live-use-sample" class="btn">샘플 왈츠 영상으로 테스트</button>
+          <button id="btn-live-export-csv" class="btn btn-primary" disabled>분석 CSV 다운로드</button>
+        </div>
+      </div>
+
+      <div id="live-dropzone" class="upload-dropzone">
+        <h3>댄스스포츠 영상(.mp4, .webm, .mov)을 선택하거나 끌어다 놓으세요</h3>
+        <p>영상은 외부 서버로 전송되지 않으며, 현재 브라우저에서 직접 분석됩니다.</p>
+        <input id="live-video-input" type="file" accept="video/*" hidden />
+        <button id="btn-live-pick" class="btn btn-primary">영상 파일 선택</button>
+      </div>
+
+      <div class="status-banner">
+        <span id="live-status-text">대기 중: 영상 파일을 선택하거나 상단의 [샘플 왈츠 영상으로 테스트] 버튼을 눌러주세요.</span>
+        <div class="progress-track">
+          <div id="live-progress-fill" class="progress-fill"></div>
+        </div>
+      </div>
+
+      <div class="workspace-grid">
+        <div class="surface-panel">
+          <div class="panel-header">
+            <h3 class="panel-title">실시간 스켈레톤 오버레이</h3>
+            <div class="btn-group">
+              <button id="btn-live-start" class="btn btn-primary" disabled>AI 포즈 분석 시작</button>
+              <button id="btn-live-stop" class="btn" disabled>중지</button>
+            </div>
+          </div>
+
+          <div class="video-stage">
+            <video id="live-video" playsinline muted crossorigin="anonymous"></video>
+            <canvas id="live-overlay-canvas" class="canvas-overlay"></canvas>
+          </div>
+
+          <div class="control-bar">
+            <span class="panel-subtitle">Leader(청색) · Follower(적색) · 무게중심(황색)</span>
+            <span id="live-frame-readout" class="time-readout">분석 프레임: 0</span>
+          </div>
+        </div>
+
+        <div class="surface-panel">
+          <div class="panel-header">
+            <h3 class="panel-title">실시간 생체역학 지표 추이</h3>
+            <span class="panel-subtitle">분석 진행에 따라 자동 갱신</span>
+          </div>
+
+          <div class="charts-stack">
+            <div class="chart-block">
+              <div class="chart-meta">
+                <span class="chart-name">1. Rise &amp; Fall (무게중심 변동 %)</span>
+                <span class="chart-legend">
+                  <span id="live-val-rise-l" class="legend-leader">L: --</span>
+                  <span id="live-val-rise-f" class="legend-follower">F: --</span>
+                </span>
+              </div>
+              <canvas id="live-chart-rise" class="telemetry-canvas" width="540" height="112"></canvas>
+            </div>
+
+            <div class="chart-block">
+              <div class="chart-meta">
+                <span class="chart-name">2. 어깨 수평 기울기 (°)</span>
+                <span class="chart-legend">
+                  <span id="live-val-tilt-l" class="legend-leader">L: --</span>
+                  <span id="live-val-tilt-f" class="legend-follower">F: --</span>
+                </span>
+              </div>
+              <canvas id="live-chart-tilt" class="telemetry-canvas" width="540" height="112"></canvas>
+            </div>
+
+            <div class="chart-block">
+              <div class="chart-meta">
+                <span class="chart-name">3. 무릎 굴곡 (°) &amp; 프레임 안정성</span>
+                <span class="chart-legend">
+                  <span id="live-val-knee-l" class="legend-leader">L-Kn: --</span>
+                  <span id="live-val-knee-f" class="legend-follower">F-Kn: --</span>
+                  <span id="live-val-stab" class="legend-stability">Score: --</span>
+                </span>
+              </div>
+              <canvas id="live-chart-knee" class="telemetry-canvas" width="540" height="112"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="surface-panel">
+        <div class="panel-header">
+          <h3 class="panel-title">브라우저 분석 AI 코칭 요약</h3>
+          <button id="btn-live-print" class="btn">현재 결과 A4 인쇄/PDF 저장</button>
+        </div>
+        <ul id="live-feedback-list" class="feedback-list">
+          <li class="feedback-item">영상 분석을 실행하면 생체역학 수치 기반 코칭 피드백이 여기에 표시됩니다.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- TAB 3: Local Pipeline CSV Report Viewer                          -->
+    <!-- ================================================================ -->
+    <section id="panel-csv" class="tab-panel" role="tabpanel">
+      <div class="page-intro">
+        <div>
+          <h2>로컬 Python 파이프라인 CSV 리포트 뷰어</h2>
+          <p>
+            로컬 환경에서 <code>dancesport_pipeline.py</code>를 실행해 생성한 <code>3_biomechanics.csv</code> 파일을 업로드하면 즉시 인터랙티브 그래프와 코칭 리포트를 생성합니다.
+          </p>
+        </div>
+        <button id="btn-csv-print" class="btn btn-primary">A4 리포트 인쇄 / PDF 저장</button>
+      </div>
+
+      <div id="csv-dropzone" class="upload-dropzone">
+        <h3>3_biomechanics.csv 파일을 선택하거나 끌어다 놓으세요</h3>
+        <p>UTF-8 CSV 형식의 3단계 생체역학 출력 파일을 지원합니다.</p>
+        <input id="csv-file-input" type="file" accept=".csv,text/csv" hidden />
+        <button id="btn-csv-pick" class="btn btn-primary">CSV 파일 선택</button>
+      </div>
+
+      <div class="kpi-strip">
+        <article class="kpi-card">
+          <span class="kpi-label">종합 프레임 안정성</span>
+          <span id="csv-kpi-stability" class="kpi-value stability">--</span>
+          <span class="kpi-note">100점 만점 기준 평균</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Leader 평균 어깨 기울기</span>
+          <span id="csv-kpi-tilt" class="kpi-value leader">--</span>
+          <span class="kpi-note">절대값 평균</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Leader 평균 무릎 굴곡</span>
+          <span id="csv-kpi-knee" class="kpi-value">--</span>
+          <span class="kpi-note">평균 무릎 각도</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">커플 Rise 동기화 오차</span>
+          <span id="csv-kpi-sync" class="kpi-value follower">--</span>
+          <span class="kpi-note">Leader–Follower 차이</span>
+        </article>
+      </div>
+
+      <div class="details-grid">
+        <div class="surface-panel">
+          <div class="panel-header">
+            <h3 class="panel-title">업로드 CSV 시계열 그래프</h3>
+            <span id="csv-meta-info" class="panel-subtitle">파일 대기 중</span>
+          </div>
+          <div class="charts-stack">
+            <div class="chart-block">
+              <div class="chart-meta">
+                <span class="chart-name">Rise &amp; Fall (%)</span>
+                <span class="chart-legend"><span class="legend-leader">Leader</span><span class="legend-follower">Follower</span></span>
+              </div>
+              <canvas id="csv-chart-rise" class="telemetry-canvas" width="540" height="112"></canvas>
+            </div>
+            <div class="chart-block">
+              <div class="chart-meta">
+                <span class="chart-name">어깨 수평 기울기 (°)</span>
+                <span class="chart-legend"><span class="legend-leader">Leader</span><span class="legend-follower">Follower</span></span>
+              </div>
+              <canvas id="csv-chart-tilt" class="telemetry-canvas" width="540" height="112"></canvas>
+            </div>
+            <div class="chart-block">
+              <div class="chart-meta">
+                <span class="chart-name">무릎 굴곡 (°) &amp; 안정성 점수</span>
+                <span class="chart-legend"><span class="legend-leader">L-Kn</span><span class="legend-follower">F-Kn</span><span class="legend-stability">Score</span></span>
+              </div>
+              <canvas id="csv-chart-knee" class="telemetry-canvas" width="540" height="112"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="surface-panel">
+          <div class="panel-header">
+            <h3 class="panel-title">세부 요약 및 AI 코칭 피드백</h3>
+          </div>
+          <table class="data-table" style="margin-bottom: 18px;">
+            <thead>
+              <tr>
+                <th>생체역학 항목</th>
+                <th>Leader (ID 1)</th>
+                <th>Follower (ID 2)</th>
+              </tr>
+            </thead>
+            <tbody id="csv-summary-tbody">
+              <tr><td colspan="3">CSV 파일을 업로드하면 요약 지표가 표시됩니다.</td></tr>
+            </tbody>
+          </table>
+          <ul id="csv-feedback-list" class="feedback-list">
+            <li class="feedback-item">로컬 파이프라인 결과(`3_biomechanics.csv`)를 선택해 분석을 확인하세요.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>Dancesport Analyzer · Python 6-Stage ML Pipeline + Vercel Interactive Web Tester</span>
+    <span>로컬 실행: <code>python dancesport_pipeline.py --video waltz_sample.mp4 --out analysis_output</code></span>
+  </footer>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

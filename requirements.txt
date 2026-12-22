@@ -1,0 +1,9 @@
+ultralytics
+opencv-python
+pandas
+numpy
+scipy
+matplotlib
+pyyaml
+reportlab
+lap>=0.5.12

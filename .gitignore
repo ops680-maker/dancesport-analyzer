@@ -1,0 +1,20 @@
+# Python virtual environment & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Large YOLO model weights (auto-downloaded on first local run)
+*.pt
+*.onnx
+
+# Intermediate uncompressed silent video (H.264 audio version is tracked instead)
+analysis_output/4_dancesport_dashboard_no_audio.mp4
+analysis_output/_snapshot_frame.png
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
