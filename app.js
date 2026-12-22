@@ -77,54 +77,133 @@ function fmt(val, digits = 1, suffix = "") {
 
 function buildCoachingFeedback(rows) {
   if (!rows.length) {
-    return ["분석 데이터가 비어 있습니다. 영상 분석을 실행하거나 유효한 CSV를 업로드해 주세요."];
+    return [
+      {
+        title: "데이터 대기 중",
+        body: "분석 데이터가 비어 있습니다. 영상 분석을 실행하거나 유효한 3_biomechanics.csv 파일을 업로드하면 생체역학 지표 기반 상세 코칭 피드백이 자동 생성됩니다.",
+        drill: "추천 절차: 상단 탭에서 샘플 영상 분석을 실행하거나 로컬 파이프라인 산출물을 업로드해 보세요.",
+      },
+    ];
   }
-  const stab = meanOf(validNums(rows, "frame_stability_score"));
+
+  const stabVals = validNums(rows, "frame_stability_score");
+  const stab = meanOf(stabVals);
+  const stabMin = stabVals.length ? Math.min(...stabVals) : NaN;
+  const stabStd = sampleStd(stabVals);
+
   const lTilt = meanOf(validNums(rows, "leader_shoulder_tilt_deg", true));
   const fTilt = meanOf(validNums(rows, "follower_shoulder_tilt_deg", true));
   const lSpine = meanOf(validNums(rows, "leader_spine_lean_deg"));
-  const lKnee = meanOf(validNums(rows, "leader_avg_knee_deg"));
-  const lRiseAmp = rangeOf(validNums(rows, "leader_rise_fall_pct"));
-  const syncDiff = meanOf(validNums(rows, "rise_sync_diff_pct"));
+  const fSpine = meanOf(validNums(rows, "follower_spine_lean_deg"));
+  const lSpineStd = sampleStd(validNums(rows, "leader_spine_lean_deg"));
+  const fSpineStd = sampleStd(validNums(rows, "follower_spine_lean_deg"));
 
-  const notes = [];
+  const lKnee = meanOf(validNums(rows, "leader_avg_knee_deg"));
+  const fKnee = meanOf(validNums(rows, "follower_avg_knee_deg"));
+  const lElbow = meanOf(validNums(rows, "leader_avg_elbow_deg"));
+  const fElbow = meanOf(validNums(rows, "follower_avg_elbow_deg"));
+  const lOpen = meanOf(validNums(rows, "leader_frame_open_ratio"));
+  const fOpen = meanOf(validNums(rows, "follower_frame_open_ratio"));
+
+  const lRiseAmp = rangeOf(validNums(rows, "leader_rise_fall_pct"));
+  const fRiseAmp = rangeOf(validNums(rows, "follower_rise_fall_pct"));
+  const syncDiff = meanOf(validNums(rows, "rise_sync_diff_pct"));
+  const distVals = pickNums(rows, ["couple_center_dist_px", "couple_distance_px"]);
+  const distMean = meanOf(distVals);
+  const distCv = Number.isFinite(distMean) && distMean > 0 ? (sampleStd(distVals) / distMean) * 100.0 : NaN;
+  const lSpeed = meanOf(validNums(rows, "leader_com_speed_px_s"));
+  const fSpeed = meanOf(validNums(rows, "follower_com_speed_px_s"));
+
+  const cards = [];
+
+  // 1. 종합 프레임 안정성 & 밸런스
   if (Number.isFinite(stab)) {
     if (stab >= 80) {
-      notes.push(`종합 프레임 안정성 ${stab.toFixed(1)}점으로 우수합니다. 현재 상체 홀드와 중심 이동의 일관성을 유지하세요.`);
+      cards.push({
+        title: "종합 프레임 안정성 및 코어 밸런스",
+        body: `전체 ${rows.length}프레임 기준 종합 프레임 안정성이 평균 ${stab.toFixed(1)}점(최저 ${fmt(stabMin, 1)}점, 편차 ±${fmt(stabStd, 1)})으로 매우 우수합니다. 체중 이동과 방향 전환 구간에서도 상체 중심축이 흔들리지 않아 심판 시선에서 안정적인 탑라인 인상을 제공합니다.`,
+        drill: "추천 드릴: 현재 코어 지지력을 유지한 상태에서 보폭과 회전 가속도를 10~15% 확장하며 후반부 피로 구간 안정성을 점검하세요.",
+      });
     } else if (stab >= 60) {
-      notes.push(`종합 프레임 안정성 ${stab.toFixed(1)}점으로 양호하나, 회전·전환 구간에서 상체 흔들림 보완이 필요합니다.`);
+      cards.push({
+        title: "종합 프레임 안정성 및 전환 구간 제어",
+        body: `전체 ${rows.length}프레임 기준 평균 안정성은 ${stab.toFixed(1)}점(최저 ${fmt(stabMin, 1)}점, 편차 ±${fmt(stabStd, 1)})으로 기본 홀드는 양호하지만, 회전·전환 순간에 미세한 상체 흔들림이 나타납니다. 이는 스텝 착지 직전 골반보다 상체가 먼저 기울어지거나 어깨 라인이 긴장될 때 주로 발생합니다.`,
+        drill: "추천 드릴: 분당 28마디 느린 템포로 1스텝마다 2초 정지하며 골반 위 흉곽 수직 정렬을 확인하는 슬로우 밸런스 워크(8마디 × 3세트)를 권장합니다.",
+      });
     } else {
-      notes.push(`종합 프레임 안정성 ${stab.toFixed(1)}점으로 개선 여지가 큽니다. 코어 고정 및 스웨이 제어 훈련을 권장합니다.`);
+      cards.push({
+        title: "종합 프레임 안정성 집중 교정",
+        body: `평균 프레임 안정성이 ${stab.toFixed(1)}점(최저 ${fmt(stabMin, 1)}점)으로 스웨이 제어와 상체 축 고정이 최우선 개선 과제입니다. 발목·무릎의 추진력과 상체 홀드가 분리되지 못하면 회전 시 원심력에 의해 프레임이 쉽게 무너질 수 있습니다.`,
+        drill: "추천 드릴: 커플 홀드 전 솔로 스탠딩 포이즈(10초 정지 × 5회)로 복횡근 브레이싱을 고정한 뒤, 클로즈드 체인지 기본 스텝부터 천천히 연결하세요.",
+      });
     }
   }
-  if (Number.isFinite(lTilt)) {
-    if (lTilt <= 6) {
-      notes.push(`리더(Leader) 평균 어깨 기울기 ${lTilt.toFixed(1)}°로 수평 프레임이 안정적으로 유지되고 있습니다.`);
-    } else {
-      notes.push(`리더(Leader) 평균 어깨 기울기가 ${lTilt.toFixed(1)}°로 다소 큽니다. 팔꿈치 라인을 수평으로 유지하며 어깨 들림을 방지하세요.`);
-    }
+
+  // 2. 어깨 수평 및 상체 홀드 (Leader / Follower 개별 진단)
+  if (Number.isFinite(lTilt) || Number.isFinite(fTilt)) {
+    const levelGood = (!Number.isFinite(lTilt) || lTilt <= 6) && (!Number.isFinite(fTilt) || fTilt <= 8);
+    cards.push({
+      title: "어깨 수평 라인 및 상체 홀드 (Leader · Follower)",
+      body: levelGood
+        ? `어깨 기울기 절대 평균이 리더 ${fmt(lTilt, 1, "°")}, 팔로워 ${fmt(fTilt, 1, "°")}로 양측 모두 이상적인 수평 탑라인을 형성했습니다. 회전 시에도 어깨가 들리지 않아 우아하고 넓어 보이는 프로포션을 유지하고 있습니다.`
+        : `평균 어깨 기울기가 리더 ${fmt(lTilt, 1, "°")}, 팔로워 ${fmt(fTilt, 1, "°")}로 측정되어 수평 프레임 보정이 필요합니다. 리더가 팔 힘으로 리드하려 하면 승모근이 수축하며 어깨가 들리기 쉽고, 팔로워는 상체 쉐이프를 과도하게 꺾을 때 좌우 어깨 편차가 커집니다.`,
+      drill: "추천 드릴: 리더는 견갑골을 아래·바깥쪽으로 내린 채 양 팔꿈치를 지면과 수평하게 유지하고, 팔로워는 어깨를 꺾는 대신 흉추 신전(가슴을 위로 열기)과 목선 연장으로 쉐이프를 만드세요.",
+    });
   }
-  if (Number.isFinite(fTilt) && fTilt > 8) {
-    notes.push(`팔로워(Follower) 평균 어깨 기울기 ${fTilt.toFixed(1)}°: 쉐이프(Shape) 확장 시 어깨선이 꺾이지 않도록 흉추 신전을 활용하세요.`);
+
+  // 3. 척추 수직 정렬 (Poise)
+  if (Number.isFinite(lSpine) || Number.isFinite(fSpine)) {
+    const poiseGood = (!Number.isFinite(lSpine) || lSpine <= 8) && (!Number.isFinite(fSpine) || fSpine <= 10);
+    cards.push({
+      title: "상체 축 정렬(Poise) 및 척추 수직도",
+      body: poiseGood
+        ? `상체 축 기울기가 리더 ${fmt(lSpine, 1, "°")}(변동 ±${fmt(lSpineStd, 1, "°")}), 팔로워 ${fmt(fSpine, 1, "°")}(변동 ±${fmt(fSpineStd, 1, "°")})로 골반-흉곽-머리가 일직선상에 매우 안정적으로 정렬되어 있습니다. 중심축 변동이 적어 피봇과 스핀 동작에서 높은 제어력을 발휘할 수 있는 구조입니다.`
+        : `상체 축 기울기가 리더 ${fmt(lSpine, 1, "°")}(±${fmt(lSpineStd, 1, "°")}), 팔로워 ${fmt(fSpine, 1, "°")}(±${fmt(fSpineStd, 1, "°")})로 전후 또는 좌우 쏠림이 감지됩니다. 상체가 중심보다 앞서 기울어지면 파트너의 공간을 침범해 커넥션이 무거워질 수 있습니다.`,
+      drill: "추천 드릴: 벽면에 뒤통수·견갑골·천골을 가볍게 대는 1분 포이즈 정렬 후, 전진 스텝 시 가슴이 아닌 골반·하복부가 먼저 이동하는 힙 리드(Hip Lead) 감각을 반복 연습하세요.",
+    });
   }
+
+  // 4. Rise & Fall 리듬 및 무릎 드라이브
   if (Number.isFinite(lRiseAmp) && Number.isFinite(lKnee)) {
-    if (lRiseAmp < 2.0) {
-      notes.push(`Rise & Fall 진폭이 ${lRiseAmp.toFixed(1)}%로 얕습니다. 평균 무릎 각도(${lKnee.toFixed(1)}°)를 로어링 구간에서 더 깊게 활용해 스윙 추진력을 높이세요.`);
-    } else {
-      notes.push(`Rise & Fall 진폭 ${lRiseAmp.toFixed(1)}%, 평균 무릎 굴곡 ${lKnee.toFixed(1)}°로 자연스러운 수직 리듬이 형성되어 있습니다.`);
-    }
+    cards.push({
+      title: "Rise & Fall 수직 리듬 및 하체 무릎 드라이브",
+      body: lRiseAmp < 2.0
+        ? `Rise & Fall 수직 진폭이 ${lRiseAmp.toFixed(2)}%로 다소 평탄하며, 평균 무릎 각도는 리더 ${lKnee.toFixed(1)}°·팔로워 ${fmt(fKnee, 1, "°")}입니다. 로어링(Lowering) 구간의 하체 압축이 얕으면 스윙 추진력과 스탠다드 종목 특유의 파동감이 충분히 드러나지 않습니다.`
+        : `Rise & Fall 진폭이 리더 ${lRiseAmp.toFixed(2)}%·팔로워 ${fmt(fRiseAmp, 2, "%")}, 평균 무릎 각도가 리더 ${lKnee.toFixed(1)}°·팔로워 ${fmt(fKnee, 1, "°")}로 자연스러운 수직 파동이 형성되었습니다. 상승 정점에서 무릎을 급격히 잠그지 않고 탄성을 유지하면 하강 전환이 훨씬 부드러워집니다.`,
+      drill: "추천 드릴: 1박 준비에서 무릎·발목을 10~15° 더 깊게 압축한 뒤 2박 바디 라이즈 → 3박 풋 라이즈 → 3박 끝 지연 하강(Delayed Lowering) 순서로 카운트를 분해 연습하세요.",
+    });
   }
-  if (Number.isFinite(lSpine) && lSpine > 12) {
-    notes.push(`상체 축 기울기(Spine Lean)가 평균 ${lSpine.toFixed(1)}°입니다. 골반-흉곽-머리 정렬(Poise)을 수직선 가까이로 세워 밸런스를 확보하세요.`);
+
+  // 5. 팔꿈치 홀드 및 프레임 확장성
+  if (Number.isFinite(lElbow) && Number.isFinite(lOpen)) {
+    cards.push({
+      title: "팔꿈치 홀드 각도 및 프레임 확장성(Frame Openness)",
+      body: `평균 팔꿈치 각도는 리더 ${lElbow.toFixed(1)}°·팔로워 ${fmt(fElbow, 1, "°")}, 어깨 대비 팔 펼침(프레임 확장 비율)은 리더 ${lOpen.toFixed(2)}x·팔로워 ${fmt(fOpen, 2, "x")}입니다. 플로어에서 존재감 있는 실루엣을 만들려면 팔을 억지로 뻗기보다 등 근육(광배근·전거근)으로 팔꿈치 무게를 떠받쳐 일정한 아치형 텐션을 유지하는 것이 핵심입니다.`,
+      drill: "추천 드릴: 밴드나 가벼운 타월을 양손에 쥐고 팔꿈치가 몸통 선보다 뒤로 빠지지 않도록 고정한 채 좌우 로테이션을 20회 실시해 프레임 탄성을 강화하세요.",
+    });
   }
+
+  // 6. 커플 커넥션, 호흡 동기화 및 주간 훈련 처방
   if (Number.isFinite(syncDiff)) {
-    if (syncDiff <= 2.5) {
-      notes.push(`커플 Rise & Fall 동기화 오차 ${syncDiff.toFixed(2)}%로 리더-팔로워 간 호흡과 타이밍이 매우 잘 맞습니다.`);
-    } else {
-      notes.push(`커플 Rise & Fall 동기화 오차 ${syncDiff.toFixed(2)}%: 로어링 시작 박자와 발목 신전 타이밍을 맞추는 카운트 연습을 권장합니다.`);
-    }
+    const syncGood = syncDiff <= 2.5 && (!Number.isFinite(distCv) || distCv <= 12.0);
+    cards.push({
+      title: "커플 호흡 동기화 · 커넥션 및 실전 훈련 처방",
+      body: syncGood
+        ? `커플 Rise & Fall 동기화 오차 ${syncDiff.toFixed(2)}%, 중심 거리 변동률(CV) ${fmt(distCv, 1, "%")}, 평균 이동 속도(리더 ${fmt(lSpeed, 1)} / 팔로워 ${fmt(fSpeed, 1)} px/s)로 두 선수의 리듬 일치도와 콘택트 안정성이 매우 뛰어납니다. 현재의 호흡을 유지하면서 다이내믹한 완급 조절을 더하면 WDSF 심사에서 높은 PS·MM 점수를 기대할 수 있습니다.`
+        : `커플 Rise 동기화 오차 ${syncDiff.toFixed(2)}%, 중심 거리 변동률(CV) ${fmt(distCv, 1, "%")}(속도 L:${fmt(lSpeed, 1)} / F:${fmt(fSpeed, 1)} px/s)로 이동 전환 구간에서 파트너 간 간격 변화가 발생합니다. 리드 신호 전달과 팔로워의 반응 타이밍이 미세하게 어긋날 때 거리 CV가 증가합니다.`,
+      drill: "추천 드릴: 음악 없이 메트로놈('1-2-3-and')에 맞춰 눈을 감거나 시선을 고정한 채 우측 바디 콘택트 압력을 일정하게 유지하는 8마디 동기화 드릴 후, 1분 30초 실전 루틴을 재촬영해 비교하세요.",
+    });
   }
-  return notes.length ? notes.slice(0, 5) : ["충분한 키포인트가 검출되지 않아 코칭 요약을 생성할 수 없습니다."];
+
+  return cards.length
+    ? cards
+    : [
+        {
+          title: "검출 데이터 부족",
+          body: "충분한 키포인트가 검출되지 않아 상세 코칭 리포트를 생성할 수 없습니다. 전신이 모두 보이는 영상으로 다시 시도해 주세요.",
+          drill: "추천 점검: 카메라 거리, 밝은 조명, 의상-배경 대비를 확인하세요.",
+        },
+      ];
 }
 
 function renderSummaryTable(tbodyEl, rows) {
@@ -147,7 +226,20 @@ function renderSummaryTable(tbodyEl, rows) {
 
 function renderFeedbackList(listEl, notes) {
   listEl.innerHTML = notes
-    .map((n, i) => `<li class="feedback-item"><span class="feedback-idx">0${i + 1}</span>${n}</li>`)
+    .map((item, i) => {
+      if (typeof item === "string") {
+        return `<li class="feedback-item"><span class="feedback-idx">0${i + 1}</span>${item}</li>`;
+      }
+      return `
+        <li class="feedback-item">
+          <div class="feedback-head">
+            <span class="feedback-idx">0${i + 1}</span>
+            <strong class="feedback-title">${item.title}</strong>
+          </div>
+          <p class="feedback-body">${item.body}</p>
+          ${item.drill ? `<p class="feedback-drill">${item.drill}</p>` : ""}
+        </li>`;
+    })
     .join("");
 }
 

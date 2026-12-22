@@ -453,23 +453,54 @@ body {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .feedback-item {
-  padding: 11px 14px;
+  padding: 14px 16px;
   background: var(--bg-subtle);
   border-radius: var(--radius-sm);
-  font-size: 0.88rem;
+  font-size: 0.87rem;
   color: var(--ink-primary);
-  line-height: 1.5;
+  line-height: 1.62;
+}
+
+.feedback-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 
 .feedback-idx {
   font-family: var(--font-mono);
   font-weight: 700;
+  font-size: 0.78rem;
   color: var(--leader);
-  margin-right: 6px;
+  background: var(--leader-soft);
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.feedback-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.feedback-body {
+  margin: 0 0 8px;
+  color: var(--ink-secondary);
+}
+
+.feedback-drill {
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--bg-surface);
+  border-radius: 5px;
+  font-size: 0.83rem;
+  color: var(--ink-primary);
+  font-weight: 500;
 }
 
 /* Deliverables & PDF Bar */

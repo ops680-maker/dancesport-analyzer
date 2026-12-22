@@ -1437,60 +1437,145 @@ def _build_mini_charts_png(
 
 
 def _generate_coaching_feedback(df_bio: pd.DataFrame, meta: Dict) -> List[str]:
-    """Generate data-driven Korean dancesport coaching feedback bullets."""
-    notes: List[str] = []
+    """Generate rich, data-driven Korean dancesport coaching feedback & drills."""
     if df_bio.empty or df_bio["frame_stability_score"].isna().all():
         return [
-            "영상에서 댄서 스켈레톤이 충분히 검출되지 않았습니다. 카메라 정면/측면 전신 구도 및 조명을 점검해 주세요.",
-            "댄서 의상과 배경 대비를 확보하고, 720p 이상 해상도의 30fps 영상을 사용하면 추적 및 생체역학 정확도가 향상됩니다.",
+            "<b>[영상 촬영·검출 점검]</b> 영상에서 댄서 스켈레톤이 충분히 검출되지 않았습니다. 카메라를 댄서 정면 또는 45° 사선 구도로 배치해 머리부터 발끝까지 전신이 프레임 안에 들어오도록 조정하고, 역광을 피해 균일한 실내 조명을 확보해 주세요.",
+            "<b>[추적 정확도 향상 팁]</b> 댄서 의상과 배경 간 명도·색상 대비가 뚜렷하고 해상도 720p 이상·30fps 이상으로 촬영하면 YOLOv8-Pose + ByteTrack + 의상 색상 Re-ID의 관절 복원 및 생체역학 지표 신뢰도가 크게 높아집니다.",
         ]
 
-    mean_stab = float(np.nanmean(df_bio["frame_stability_score"]))
-    l_tilt = float(np.nanmean(np.abs(df_bio["leader_shoulder_tilt_deg"]))) if not df_bio["leader_shoulder_tilt_deg"].isna().all() else np.nan
-    f_tilt = float(np.nanmean(np.abs(df_bio["follower_shoulder_tilt_deg"]))) if not df_bio["follower_shoulder_tilt_deg"].isna().all() else np.nan
-    l_spine = float(np.nanmean(df_bio["leader_spine_lean_deg"])) if not df_bio["leader_spine_lean_deg"].isna().all() else np.nan
-    l_knee = float(np.nanmean(df_bio["leader_avg_knee_deg"])) if not df_bio["leader_avg_knee_deg"].isna().all() else np.nan
-    l_rise_amp = (
-        float(np.nanmax(df_bio["leader_rise_fall_pct"]) - np.nanmin(df_bio["leader_rise_fall_pct"]))
-        if not df_bio["leader_rise_fall_pct"].isna().all()
-        else np.nan
-    )
-    sync_diff = float(np.nanmean(df_bio["rise_sync_diff_pct"])) if not df_bio["rise_sync_diff_pct"].isna().all() else np.nan
+    def _stat_mean(col: str, abs_val: bool = False) -> float:
+        if col not in df_bio.columns or df_bio[col].isna().all():
+            return float("nan")
+        arr = df_bio[col].to_numpy(dtype=np.float64)
+        return float(np.nanmean(np.abs(arr) if abs_val else arr))
 
-    # 1. Overall stability
+    def _stat_std(col: str) -> float:
+        if col not in df_bio.columns or df_bio[col].isna().all():
+            return float("nan")
+        return float(np.nanstd(df_bio[col].to_numpy(dtype=np.float64)))
+
+    def _stat_range(col: str) -> float:
+        if col not in df_bio.columns or df_bio[col].isna().all():
+            return float("nan")
+        arr = df_bio[col].to_numpy(dtype=np.float64)
+        return float(np.nanmax(arr) - np.nanmin(arr))
+
+    mean_stab = _stat_mean("frame_stability_score")
+    min_stab = float(np.nanmin(df_bio["frame_stability_score"]))
+    std_stab = _stat_std("frame_stability_score")
+
+    l_tilt = _stat_mean("leader_shoulder_tilt_deg", abs_val=True)
+    f_tilt = _stat_mean("follower_shoulder_tilt_deg", abs_val=True)
+    l_spine = _stat_mean("leader_spine_lean_deg")
+    f_spine = _stat_mean("follower_spine_lean_deg")
+    l_spine_std = _stat_std("leader_spine_lean_deg")
+    f_spine_std = _stat_std("follower_spine_lean_deg")
+
+    l_knee = _stat_mean("leader_avg_knee_deg")
+    f_knee = _stat_mean("follower_avg_knee_deg")
+    l_elbow = _stat_mean("leader_avg_elbow_deg")
+    f_elbow = _stat_mean("follower_avg_elbow_deg")
+    l_open = _stat_mean("leader_frame_open_ratio")
+    f_open = _stat_mean("follower_frame_open_ratio")
+
+    l_rise_amp = _stat_range("leader_rise_fall_pct")
+    f_rise_amp = _stat_range("follower_rise_fall_pct")
+    sync_diff = _stat_mean("rise_sync_diff_pct")
+    dist_mean = _stat_mean("couple_distance_px")
+    dist_std = _stat_std("couple_distance_px")
+    dist_cv = (dist_std / dist_mean * 100.0) if (not np.isnan(dist_mean) and dist_mean > 0) else float("nan")
+    l_speed = _stat_mean("leader_com_speed_px_s")
+    f_speed = _stat_mean("follower_com_speed_px_s")
+
+    notes: List[str] = []
+
+    # 1. 종합 프레임 안정성 & 밸런스
     if mean_stab >= 80.0:
-        notes.append(f"종합 프레임 안정성 {mean_stab:.1f}점으로 우수합니다. 현재 상체 홀드와 중심 이동의 일관성을 유지하세요.")
+        notes.append(
+            f"<b>[종합 프레임 안정성]</b> 평균 {mean_stab:.1f}점(최저 {min_stab:.1f}점, 편차 ±{std_stab:.1f})으로 매우 탄탄한 밸런스를 유지했습니다. "
+            f"이동·회전 구간에서도 상체 중심축이 흐트러지지 않으므로, 현재 코어 지지력을 바탕으로 스윙 진폭과 회전 스피드를 점진적으로 확장하는 단계적 훈련이 적합합니다."
+        )
     elif mean_stab >= 60.0:
-        notes.append(f"종합 프레임 안정성 {mean_stab:.1f}점으로 양호하나, 회전/전환 구간에서 상체 흔들림 보완이 필요합니다.")
+        notes.append(
+            f"<b>[종합 프레임 안정성]</b> 평균 {mean_stab:.1f}점(최저 {min_stab:.1f}점, 편차 ±{std_stab:.1f})으로 기본 프레임은 양호하나, 체중 이동 전환점에서 상체 흔들림이 일부 감지됩니다. "
+            f"복부 심부 코어(복횡근)를 가볍게 조인 상태에서 발바닥 전체로 바닥을 누르며 이동하는 슬로우 워크 드릴(분당 28마디 기준 4박 정지 체크)을 권장합니다."
+        )
     else:
-        notes.append(f"종합 프레임 안정성 {mean_stab:.1f}점으로 개선 여지가 큽니다. 코어 고정 및 스웨이 제어 훈련을 권장합니다.")
+        notes.append(
+            f"<b>[종합 프레임 안정성]</b> 평균 {mean_stab:.1f}점(최저 {min_stab:.1f}점)으로 프레임 흔들림 개선이 최우선 과제입니다. "
+            f"회전 중 어깨 들림과 상체 쏠림이 동시 발생하기 쉬우므로, 솔로 밸런스(단독 스탠딩 포이즈)에서 골반-흉곽 정렬을 10초씩 고정한 뒤 클로즈 홀드로 연결하세요."
+        )
 
-    # 2. Shoulder levelness
-    if not np.isnan(l_tilt):
-        if l_tilt <= 6.0:
-            notes.append(f"리더(Leader) 평균 어깨 기울기 {l_tilt:.1f}°로 수평 프레임이 안정적으로 유지되고 있습니다.")
+    # 2. 어깨 수평 및 상체 홀드 (Leader & Follower 개별)
+    if not np.isnan(l_tilt) or not np.isnan(f_tilt):
+        l_str = f"{l_tilt:.1f}°" if not np.isnan(l_tilt) else "N/A"
+        f_str = f"{f_tilt:.1f}°" if not np.isnan(f_tilt) else "N/A"
+        if (not np.isnan(l_tilt) and l_tilt <= 6.0) and (np.isnan(f_tilt) or f_tilt <= 8.0):
+            notes.append(
+                f"<b>[어깨 라인·홀드 균형]</b> 리더 {l_str}·팔로워 {f_str}로 양측 모두 수평 탑라인이 안정적입니다. "
+                f"스웨이(Sway) 표현 시에도 어깨 관절을 직접 꺾지 않고 발목-골반-갈비뼈의 일체형 기울기로 라인을 유지해 주세요."
+            )
         else:
-            notes.append(f"리더(Leader) 평균 어깨 기울기가 {l_tilt:.1f}°로 다소 큽니다. 팔꿈치 라인을 수평으로 유지하며 어깨 들림을 방지하세요.")
-    if not np.isnan(f_tilt) and f_tilt > 8.0:
-        notes.append(f"팔로워(Follower) 평균 어깨 기울기 {f_tilt:.1f}°: 쉐이프(Shape) 확장 시 어깨선이 꺾이지 않도록 흉추 신전을 활용하세요.")
+            notes.append(
+                f"<b>[어깨 라인·홀드 교정]</b> 평균 어깨 기울기가 리더 {l_str}, 팔로워 {f_str}로 측정되었습니다. "
+                f"리더는 승모근 긴장을 풀고 견갑골을 하강·안정시킨 상태에서 양 팔꿈치를 수평선상에 고정하며, 팔로워는 어깨를 기울이는 대신 흉추 신전(Upper Back Extension)과 목선 연장으로 쉐이프를 확장하세요."
+            )
 
-    # 3. Rise & Fall + Knee action
+    # 3. 상체 축 정렬 (Poise / Spine Alignment)
+    if not np.isnan(l_spine) or not np.isnan(f_spine):
+        ls_str = f"{l_spine:.1f}°(±{l_spine_std:.1f}°)" if not np.isnan(l_spine) else "N/A"
+        fs_str = f"{f_spine:.1f}°(±{f_spine_std:.1f}°)" if not np.isnan(f_spine) else "N/A"
+        if (np.isnan(l_spine) or l_spine <= 8.0) and (np.isnan(f_spine) or f_spine <= 10.0):
+            notes.append(
+                f"<b>[척추 수직 정렬(Poise)]</b> 리더 {ls_str}, 팔로워 {fs_str}로 골반 위 흉곽과 머리 정렬이 매우 안정적입니다. "
+                f"특히 변동폭이 작아 회전 축(Axis)이 잘 고정되어 있으며, 앞으로 전진 스텝 시 상체가 발보다 먼저 무너지지 않도록 힙 리드(Hip Lead) 감각을 유지하세요."
+            )
+        else:
+            notes.append(
+                f"<b>[척추 수직 정렬(Poise)]</b> 상체 축 기울기가 리더 {ls_str}, 팔로워 {fs_str}로 전후·좌우 쏠림이 관찰됩니다. "
+                f"벽에 뒤통수·견갑골·천골을 가볍게 대고 서는 포이즈 체크 후, 스텝 착지 순간에도 흉골(가슴 중앙)이 골반 바로 위 수직선상에 머물도록 거울 교정 훈련을 병행하세요."
+            )
+
+    # 4. Rise & Fall 리듬 및 무릎 드라이브
     if not np.isnan(l_rise_amp) and not np.isnan(l_knee):
+        fk_str = f"{f_knee:.1f}°" if not np.isnan(f_knee) else "N/A"
         if l_rise_amp < 2.0:
-            notes.append(f"Rise & Fall 진폭이 {l_rise_amp:.1f}%로 얕습니다. 평균 무릎 각도({l_knee:.1f}°)를 로어링(Lowering) 구간에서 더 깊게 활용해 스윙 추진력을 높이세요.")
+            notes.append(
+                f"<b>[Rise & Fall·하체 드라이브]</b> 수직 진폭이 {l_rise_amp:.2f}%로 다소 얕으며 평균 무릎 각도는 리더 {l_knee:.1f}°·팔로워 {fk_str}입니다. "
+                f"1박 준비 구간에서 무릎·발목 굴곡(Lowering)을 10~15° 더 깊게 압축한 뒤 바닥을 밀어내는 발목 신전(Foot Rise)으로 연결하면 스윙 추진력과 왈츠 특유의 부유감이 살아납니다."
+            )
         else:
-            notes.append(f"Rise & Fall 진폭 {l_rise_amp:.1f}%, 평균 무릎 굴곡 {l_knee:.1f}°로 자연스러운 수직 리듬이 형성되어 있습니다.")
+            notes.append(
+                f"<b>[Rise & Fall·하체 드라이브]</b> 수직 진폭 {l_rise_amp:.2f}%(팔로워 {f_rise_amp:.2f}%), 평균 무릎 각도 리더 {l_knee:.1f}°·팔로워 {fk_str}로 부드러운 상승·하강 곡선이 형성되었습니다. "
+                f"최고점(3박)에서 무릎을 과도하게 잠그지 말고 부드러운 탄성을 유지한 채 다음 1박 로어링으로 지연 하강(Delayed Lowering)하면 움직임이 한층 유연해집니다."
+            )
 
-    # 4. Spine & Couple sync
-    if not np.isnan(l_spine) and l_spine > 12.0:
-        notes.append(f"상체 축 기울기(Spine Lean)가 평균 {l_spine:.1f}°입니다. 골반-흉곽-머리 정렬(Poise)을 수직선 가까이로 세워 밸런스를 확보하세요.")
+    # 5. 팔꿈치 홀드 및 프레임 확장 비율
+    if not np.isnan(l_elbow) and not np.isnan(l_open):
+        fe_str = f"{f_elbow:.1f}°" if not np.isnan(f_elbow) else "N/A"
+        fo_str = f"{f_open:.2f}x" if not np.isnan(f_open) else "N/A"
+        notes.append(
+            f"<b>[팔꿈치 탄성·프레임 확장]</b> 평균 팔꿈치 각도 리더 {l_elbow:.1f}°·팔로워 {fe_str}, 프레임 확장 비율 리더 {l_open:.2f}x·팔로워 {fo_str}입니다. "
+            f"팔이 몸통 뒤로 밀리거나 팔꿈치가 떨어지지 않도록 광배근과 전거근으로 팔의 무게를 지지하고, 양 손목에서 팔꿈치까지 일정한 아치형 텐션을 유지하세요."
+        )
+
+    # 6. 커플 커넥션, 호흡 동기화 & 실전 훈련 처방
     if not np.isnan(sync_diff):
-        if sync_diff <= 2.5:
-            notes.append(f"커플 Rise & Fall 동기화 오차 {sync_diff:.2f}%로 리더-팔로워 간 호흡과 타이밍이 매우 잘 맞습니다.")
+        cv_str = f"{dist_cv:.1f}%" if not np.isnan(dist_cv) else "N/A"
+        spd_str = f"리더 {l_speed:.1f} / 팔로워 {f_speed:.1f} px/s" if not np.isnan(l_speed) else "측정 중"
+        if sync_diff <= 2.5 and (np.isnan(dist_cv) or dist_cv <= 12.0):
+            notes.append(
+                f"<b>[커플 동기화·실전 처방]</b> Rise 동기화 오차 {sync_diff:.2f}%, 커플 중심 거리 변동률(CV) {cv_str}, 이동 속도({spd_str})로 두 선수의 호흡과 콘택트 밀착도가 매우 뛰어납니다. "
+                f"실전 라운드 대비로 1분 30초 연속 루틴 중 후반부 피로 구간에서도 동일한 커넥션과 탑라인이 유지되는지 구간별 재촬영 비교를 추천합니다."
+            )
         else:
-            notes.append(f"커플 Rise & Fall 동기화 오차 {sync_diff:.2f}%: 로어링 시작 박자와 발목 신전 타이밍을 맞추는 카운트 연습을 권장합니다.")
+            notes.append(
+                f"<b>[커플 동기화·실전 처방]</b> Rise 동기화 오차 {sync_diff:.2f}%, 중심 거리 변동률(CV) {cv_str}({spd_str})로 전환 구간에서 간격 변화가 발생합니다. "
+                f"음악 없이 메트로놈 카운트('1-2-3-and')에 맞춰 로어링 시작 타이밍과 우측 바디 콘택트 압력을 일정하게 유지하는 8마디 반복 드릴로 동기화 정밀도를 높이세요."
+            )
 
-    return notes[:5]
+    return notes[:6]
 
 
 def run_stage6_pdf_report(
@@ -1689,8 +1774,8 @@ def run_stage6_pdf_report(
     c.setFont(font_bold, 10.5)
     c.drawString(margin, y_cursor, "3. 맞춤형 AI 코칭 피드백 및 개선 포인트")
 
-    fb_top = y_cursor - 3 * mm
-    fb_bot = 22 * mm
+    fb_top = y_cursor - 2.5 * mm
+    fb_bot = 19.5 * mm
     fb_h = fb_top - fb_bot
     c.setFillColor(colors.HexColor("#F0F9FF"))
     c.setStrokeColor(colors.HexColor("#BAE6FD"))
@@ -1700,19 +1785,19 @@ def run_stage6_pdf_report(
     p_style = ParagraphStyle(
         name="FeedbackBody",
         fontName=font_reg,
-        fontSize=8.6,
-        leading=12.8,
+        fontSize=7.4,
+        leading=10.3,
         textColor=colors.HexColor("#0F172A"),
     )
     feedback_items = _generate_coaching_feedback(df_bio, meta)
-    cur_fb_y = fb_top - 4 * mm
+    cur_fb_y = fb_top - 3.2 * mm
     for idx, note in enumerate(feedback_items, start=1):
         p = Paragraph(f"<b>{idx}.</b> {note}", p_style)
-        _, ph = p.wrapOn(c, usable_w - 8 * mm, fb_h)
-        if cur_fb_y - ph < fb_bot + 2 * mm:
+        _, ph = p.wrapOn(c, usable_w - 7 * mm, fb_h)
+        if cur_fb_y - ph < fb_bot + 1.5 * mm:
             break
-        p.drawOn(c, margin + 4 * mm, cur_fb_y - ph)
-        cur_fb_y -= ph + 2.5 * mm
+        p.drawOn(c, margin + 3.5 * mm, cur_fb_y - ph)
+        cur_fb_y -= ph + 1.8 * mm
 
     # --- Footer ---
     c.setStrokeColor(colors.HexColor("#CBD5E1"))
