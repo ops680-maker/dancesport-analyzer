@@ -1,5 +1,7 @@
 # Dancesport Analyzer — 6-Stage AI Biomechanics Pipeline & Vercel Web Tester
 
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fops680-maker%2Fdancesport-analyzer)
+
 댄스스포츠 영상(`waltz_sample.mp4` 등)을 입력받아 **YOLOv8-Pose + ByteTrack + 의상 색상 Re-ID → 뼈 길이 제약/스플라인/2D 칼만 복원 → 생체역학 지표 계산 → 대시보드 영상 렌더링 → FFmpeg 오디오 병합 → A4 1장 한글 PDF 코칭 리포트 생성**까지 6단계를 자동 실행하는 파이프라인과, **Vercel에서 즉시 테스트 가능한 인터랙티브 웹 대시보드**입니다.
 
 ---
