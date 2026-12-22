@@ -1,5 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "mkdir -p public && cp index.html styles.css app.js waltz_sample.mp4 public/ && cp -r analysis_output public/",
+  "outputDirectory": "public",
   "cleanUrls": true,
   "headers": [
     {

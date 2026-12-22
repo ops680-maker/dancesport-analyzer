@@ -13,6 +13,9 @@ __pycache__/
 analysis_output/4_dancesport_dashboard_no_audio.mp4
 analysis_output/_snapshot_frame.png
 
+# Vercel build output
+public/
+
 # OS & Editor files
 .DS_Store
 Thumbs.db
