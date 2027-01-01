@@ -516,14 +516,15 @@ const tabPanels = {
 };
 const mainHero = document.getElementById("main-hero");
 const mainWorkspace = document.getElementById("main-workspace");
+const btnBrandHome = document.getElementById("btn-brand-home");
 
 function showHomeScreen() {
   mainHero?.classList.remove("hidden");
   mainWorkspace?.classList.add("hidden");
+  btnBrandHome?.classList.add("is-home");
   tabButtons.forEach((b) => {
-    const active = b.dataset.tab === "home";
-    b.classList.toggle("active", active);
-    b.setAttribute("aria-selected", String(active));
+    b.classList.remove("active");
+    b.setAttribute("aria-selected", "false");
   });
   Object.values(tabPanels).forEach((el) => el?.classList.remove("active"));
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -550,6 +551,7 @@ function activateTab(target) {
 
   mainHero?.classList.add("hidden");
   mainWorkspace?.classList.remove("hidden");
+  btnBrandHome?.classList.remove("is-home");
 
   tabButtons.forEach((b) => {
     const active = b.dataset.tab === target;
@@ -573,7 +575,6 @@ tabButtons.forEach((btn) => {
   });
 });
 
-const btnBrandHome = document.getElementById("btn-brand-home");
 btnBrandHome?.addEventListener("click", () => showHomeScreen());
 btnBrandHome?.addEventListener("keydown", (e) => {
   if (e.key === "Enter" || e.key === " ") {
