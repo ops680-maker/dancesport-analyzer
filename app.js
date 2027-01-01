@@ -514,8 +514,26 @@ const tabPanels = {
   csv: document.getElementById("panel-csv"),
   admin: document.getElementById("panel-admin"),
 };
+const mainHero = document.getElementById("main-hero");
+const mainWorkspace = document.getElementById("main-workspace");
+
+function showHomeScreen() {
+  mainHero?.classList.remove("hidden");
+  mainWorkspace?.classList.add("hidden");
+  tabButtons.forEach((b) => {
+    const active = b.dataset.tab === "home";
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", String(active));
+  });
+  Object.values(tabPanels).forEach((el) => el?.classList.remove("active"));
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
 
 function activateTab(target) {
+  if (target === "home") {
+    showHomeScreen();
+    return;
+  }
   if (!tabPanels[target]) return;
   if (target === "admin" && !isMaster()) {
     openAuthModal("master", "정관리자 계정으로 로그인해야 전체 관리 화면에 접근할 수 있습니다.");
@@ -530,6 +548,9 @@ function activateTab(target) {
     return;
   }
 
+  mainHero?.classList.add("hidden");
+  mainWorkspace?.classList.remove("hidden");
+
   tabButtons.forEach((b) => {
     const active = b.dataset.tab === target;
     b.classList.toggle("active", active);
@@ -539,6 +560,7 @@ function activateTab(target) {
     if (el) el.classList.toggle("active", key === target);
   });
 
+  window.scrollTo({ top: 0, behavior: "instant" });
   if (target === "demo" && typeof redrawDemoCharts === "function") redrawDemoCharts();
   if (target === "live" && typeof redrawLiveCharts === "function") redrawLiveCharts();
   if (target === "csv" && typeof redrawCsvCharts === "function") redrawCsvCharts();
@@ -551,16 +573,21 @@ tabButtons.forEach((btn) => {
   });
 });
 
+const btnBrandHome = document.getElementById("btn-brand-home");
+btnBrandHome?.addEventListener("click", () => showHomeScreen());
+btnBrandHome?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    showHomeScreen();
+  }
+});
+
 document.getElementById("btn-hero-demo")?.addEventListener("click", () => {
   activateTab("demo");
-  document.getElementById("panel-demo")?.scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
 document.getElementById("btn-hero-live")?.addEventListener("click", () => {
   activateTab("live");
-  if (isAuthorized()) {
-    document.getElementById("panel-live")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
 });
 
 // ============================================================================
@@ -647,11 +674,11 @@ function updateAuthUI() {
 
   // If logged out or revoked while viewing a protected tab, return to demo tab
   const activeTabBtn = document.querySelector(".nav-tab.active");
-  const activeTabKey = activeTabBtn?.dataset.tab || "demo";
+  const activeTabKey = activeTabBtn?.dataset.tab || "home";
   if ((activeTabKey === "live" || activeTabKey === "csv") && !authed) {
-    activateTab("demo");
+    showHomeScreen();
   } else if (activeTabKey === "admin" && !master) {
-    activateTab("demo");
+    showHomeScreen();
   }
 
   if (master) {
@@ -901,11 +928,12 @@ formApplySub?.addEventListener("submit", (e) => {
 btnLogout?.addEventListener("click", () => {
   saveSession(null);
   if (typeof stopCamera === "function") stopCamera(true);
+  if (typeof stopScreenCapture === "function") stopScreenCapture(true);
   if (typeof window.speechSynthesis !== "undefined") {
     window.speechSynthesis.cancel();
   }
   updateAuthUI();
-  activateTab("demo");
+  showHomeScreen();
 });
 
 // Master Admin Panel: Direct Add (Instant Approve)

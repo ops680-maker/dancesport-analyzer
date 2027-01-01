@@ -24,7 +24,7 @@
 <body>
   <header class="site-header">
     <div class="header-inner">
-      <div class="brand-block">
+      <div id="btn-brand-home" class="brand-block" role="button" tabindex="0" title="첫 화면(홈)으로 이동">
         <span class="brand-mark" aria-hidden="true">DA</span>
         <div class="brand-text">
           <span class="brand-title">Dancesport Analyzer</span>
@@ -32,7 +32,10 @@
         </div>
       </div>
       <nav class="nav-tabs" role="tablist" aria-label="분석 모드 전환">
-        <button id="tab-btn-demo" class="nav-tab active" role="tab" aria-selected="true" data-tab="demo">
+        <button id="tab-btn-home" class="nav-tab active" role="tab" aria-selected="true" data-tab="home">
+          홈
+        </button>
+        <button id="tab-btn-demo" class="nav-tab" role="tab" aria-selected="false" data-tab="demo">
           샘플 분석 대시보드
         </button>
         <button id="tab-btn-live" class="nav-tab locked" role="tab" aria-selected="false" data-tab="live">
@@ -141,7 +144,7 @@
     </div>
   </section>
 
-  <main class="main-container">
+  <main id="main-workspace" class="main-container hidden">
     <div id="sample-mode-banner" class="sample-notice-bar">
       <div class="sample-notice-copy">
         <span class="sample-notice-tag">SAMPLE MODE</span>
