@@ -771,6 +771,61 @@ select:focus-visible {
   outline-offset: -2px;
 }
 
+.btn-precision {
+  border-color: var(--ink-primary);
+  color: var(--ink-primary);
+}
+
+.btn-precision.active {
+  background: var(--ink-primary);
+  color: #ffffff;
+  border-color: var(--ink-primary);
+}
+
+.precision-pick-bar {
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.precision-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.precision-role {
+  font-size: 0.78rem;
+  font-weight: 700;
+  min-width: 108px;
+}
+
+.precision-role.leader {
+  color: var(--leader);
+}
+
+.precision-role.follower {
+  color: var(--follower);
+}
+
+.btn-zone {
+  padding: 5px 10px;
+  font-size: 0.78rem;
+}
+
+.btn-zone.done {
+  background: var(--stability-soft);
+  border-color: var(--stability);
+  color: var(--stability);
+}
+
 .target-hint-bar {
   margin-top: var(--space-2);
   padding: var(--space-2) var(--space-3);

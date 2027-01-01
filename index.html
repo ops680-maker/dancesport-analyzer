@@ -42,7 +42,7 @@
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23182230'/%3E%3Ccircle cx='12' cy='12' r='3' fill='%2338bdf8'/%3E%3Ccircle cx='20' cy='12' r='3' fill='%23fb7185'/%3E%3Cpath d='M12 15v9M20 15v9M12 18h8' stroke='%23f8fafc' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E"
   />
-  <link rel="stylesheet" href="./styles.css?v=20270101d" />
+  <link rel="stylesheet" href="./styles.css?v=20270101e" />
 </head>
 <body>
   <header class="site-header">
@@ -599,13 +599,33 @@
             <div class="btn-group">
               <button id="btn-pick-leader" class="btn" type="button" title="영상 위 리더 선수를 클릭해 추적점을 지정합니다">🎯 리더 추적점</button>
               <button id="btn-pick-follower" class="btn" type="button" title="영상 위 팔로워 선수를 클릭해 추적점을 지정합니다">🎯 팔로워 추적점</button>
+              <button id="btn-precision-mode" class="btn btn-precision" type="button" title="리더·팔로워 상·중·하 3포인트 정밀 추적을 지정합니다">🔬 정밀추적 (상·중·하)</button>
               <button id="btn-clear-targets" class="btn" type="button" title="지정된 선수 추적점을 초기화합니다">추적 초기화</button>
               <button id="btn-live-swap-roles" class="btn" type="button" disabled>리더 ↔ 팔로워</button>
             </div>
           </div>
 
+          <div id="precision-pick-bar" class="precision-pick-bar hidden">
+            <div class="precision-row">
+              <span class="precision-role leader">리더 정밀 (3점)</span>
+              <div class="btn-group">
+                <button id="btn-pick-l-top" class="btn btn-zone" type="button" data-slot="0" data-zone="top">상 (어깨)</button>
+                <button id="btn-pick-l-mid" class="btn btn-zone" type="button" data-slot="0" data-zone="mid">중 (허리)</button>
+                <button id="btn-pick-l-bot" class="btn btn-zone" type="button" data-slot="0" data-zone="bot">하 (무릎·하체)</button>
+              </div>
+            </div>
+            <div class="precision-row">
+              <span class="precision-role follower">팔로워 정밀 (3점)</span>
+              <div class="btn-group">
+                <button id="btn-pick-f-top" class="btn btn-zone" type="button" data-slot="1" data-zone="top">상 (어깨)</button>
+                <button id="btn-pick-f-mid" class="btn btn-zone" type="button" data-slot="1" data-zone="mid">중 (허리)</button>
+                <button id="btn-pick-f-bot" class="btn btn-zone" type="button" data-slot="1" data-zone="bot">하 (드레스·하체)</button>
+              </div>
+            </div>
+          </div>
+
           <div id="live-target-hint" class="target-hint-bar">
-            <span>추적점 미지정 (자동 추적) — 배경 인물이 많으면 위 <strong>🎯 리더/팔로워 추적점</strong>을 누른 뒤 영상 속 선수를 클릭하세요.</span>
+            <span>추적점 미지정 (자동 추적) — 혼잡한 대회 영상은 <strong>🔬 정밀추적 (상·중·하)</strong>으로 리더·팔로워 3점을 지정하세요.</span>
             <span id="live-frame-readout" class="time-readout">분석 프레임: 0</span>
           </div>
 
@@ -1142,6 +1162,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./app.js?v=20270101d"></script>
+  <script type="module" src="./app.js?v=20270101e"></script>
 </body>
 </html>
