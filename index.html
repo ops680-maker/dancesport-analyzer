@@ -279,11 +279,12 @@
         <div id="demo-narration-panel" class="surface-panel">
           <div class="panel-header">
             <div>
-              <h3 class="panel-title">댄스스포츠 전문 심판위원 동작 해설 · 나레이션</h3>
-              <span id="demo-narr-status" class="panel-subtitle">WDSF 국제심판 관점의 시점별 한국어 음성 해설 (Web Speech TTS)</span>
+              <h3 class="panel-title">전문 심판위원 상담해설지 · 음성 나레이션</h3>
+              <span id="demo-narr-status" class="panel-subtitle">WDSF 국제심판 기준 공식 상담해설지 및 시점별 한국어 음성 해설</span>
             </div>
             <div class="btn-group">
-              <button id="btn-demo-narr-copy" class="btn" type="button">대본 복사</button>
+              <button id="btn-demo-narr-print" class="btn btn-primary" type="button">상담해설지 인쇄 / PDF</button>
+              <button id="btn-demo-narr-copy" class="btn" type="button">해설지 복사</button>
               <button id="btn-demo-narr-txt" class="btn" type="button">TXT 저장</button>
             </div>
           </div>
@@ -311,10 +312,17 @@
 
           <div class="narr-caption-bar" aria-live="polite">
             <span id="demo-narr-tag" class="narr-live-tag">READY</span>
-            <span id="demo-narr-caption">심판위원 해설 대기 중입니다. [▶ 영상+심판 해설 동시 재생] 또는 아래 해설 카드를 클릭해 들어보세요.</span>
+            <span id="demo-narr-caption">심판위원 해설 대기 중입니다. [▶ 영상+심판 해설 동시 재생] 또는 아래 해설 항목을 클릭해 들어보세요.</span>
           </div>
 
-          <ul id="demo-narr-list" class="narr-cue-list"></ul>
+          <article id="demo-consult-sheet" class="consult-sheet" aria-label="댄스스포츠 전문 상담해설지">
+            <div id="demo-consult-top" class="consult-top"></div>
+            <div class="consult-section">
+              <h4 class="consult-sec-title">Ⅲ. 시계열 구간별 동작 해설 (클릭 시 음성 재생)</h4>
+              <ul id="demo-narr-list" class="narr-cue-list"></ul>
+            </div>
+            <div id="demo-consult-bottom" class="consult-bottom"></div>
+          </article>
         </div>
       </div>
 
@@ -603,11 +611,12 @@
         <div id="live-narration-panel" class="surface-panel">
           <div class="panel-header">
             <div>
-              <h3 class="panel-title">내 영상 전문 심판위원 동작 해설 · 나레이션</h3>
-              <span id="live-narr-status" class="panel-subtitle">분석된 내 영상의 수치로 심판위원 맞춤형 한국어 해설을 생성합니다</span>
+              <h3 class="panel-title">내 영상 전문 심판위원 상담해설지 · 나레이션</h3>
+              <span id="live-narr-status" class="panel-subtitle">분석된 내 영상의 수치로 공식 상담해설지 및 맞춤형 한국어 해설을 생성합니다</span>
             </div>
             <div class="btn-group">
-              <button id="btn-live-narr-copy" class="btn" type="button" disabled>대본 복사</button>
+              <button id="btn-live-narr-print" class="btn btn-primary" type="button" disabled>상담해설지 인쇄 / PDF</button>
+              <button id="btn-live-narr-copy" class="btn" type="button" disabled>해설지 복사</button>
               <button id="btn-live-narr-txt" class="btn" type="button" disabled>TXT 저장</button>
             </div>
           </div>
@@ -630,14 +639,21 @@
 
           <div class="narr-caption-bar" aria-live="polite">
             <span id="live-narr-tag" class="narr-live-tag">READY</span>
-            <span id="live-narr-caption">내 영상 AI 포즈 분석을 실행하면 심판위원 맞춤형 동작 해설 나레이션이 자동으로 준비됩니다.</span>
+            <span id="live-narr-caption">내 영상 AI 포즈 분석을 실행하면 심판위원 맞춤형 전문 상담해설지와 음성 나레이션이 자동으로 준비됩니다.</span>
           </div>
 
-          <ul id="live-narr-list" class="narr-cue-list">
-            <li class="narr-cue-item">
-              <p class="narr-cue-text">분석 완료 시 오프닝 · 구간별 동작 해설 · 종합 심사 총평 나레이션 큐가 이곳에 생성됩니다.</p>
-            </li>
-          </ul>
+          <article id="live-consult-sheet" class="consult-sheet" aria-label="내 영상 전문 상담해설지">
+            <div id="live-consult-top" class="consult-top"></div>
+            <div class="consult-section">
+              <h4 class="consult-sec-title">Ⅲ. 시계열 구간별 동작 해설 (클릭 시 음성 재생)</h4>
+              <ul id="live-narr-list" class="narr-cue-list">
+                <li class="narr-cue-item">
+                  <p class="narr-cue-text">분석 완료 시 공식 상담해설지 헤더 · 4대 영역 정밀 진단표 · 구간별 동작 해설 · 맞춤형 훈련 처방이 이곳에 생성됩니다.</p>
+                </li>
+              </ul>
+            </div>
+            <div id="live-consult-bottom" class="consult-bottom"></div>
+          </article>
         </div>
       </div>
 

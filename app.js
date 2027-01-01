@@ -2800,9 +2800,231 @@ function getSelectedVoice() {
   return availableKoreanVoices[idx] || availableKoreanVoices[0] || null;
 }
 
+function buildConsultationSheetContent(rows, segments, cues, styleLabel, danceKey, coupleId) {
+  const stabArr = validNums(rows, "frame_stability_score");
+  const lTiltArr = validNums(rows, "leader_shoulder_tilt_deg", true);
+  const fTiltArr = validNums(rows, "follower_shoulder_tilt_deg", true);
+  const lKneeArr = validNums(rows, "leader_avg_knee_deg");
+  const fKneeArr = validNums(rows, "follower_avg_knee_deg");
+  const syncArr = validNums(rows, "rise_sync_diff_pct");
+  const lRiseArr = validNums(rows, "leader_rise_fall_pct");
+
+  const avgStab = meanOf(stabArr);
+  const avgLTilt = meanOf(lTiltArr);
+  const avgFTilt = meanOf(fTiltArr);
+  const avgLKnee = meanOf(lKneeArr);
+  const avgFKnee = meanOf(fKneeArr);
+  const avgSync = meanOf(syncArr);
+  const riseSpan = lRiseArr.length ? Math.max(...lRiseArr) - Math.min(...lRiseArr) : NaN;
+  const totalSec = rows.length ? Number(rows[rows.length - 1].time_sec || 0) : 0;
+  const todayStr = new Date().toLocaleDateString("ko-KR", { year: "numeric", month: "2-digit", day: "2-digit" });
+
+  let grade = "B";
+  let gradeCls = "grade-b";
+  let gradeText = "우수 발전 단계";
+  if (avgStab >= 85) {
+    grade = "S";
+    gradeCls = "grade-s";
+    gradeText = "국제 결선 수준";
+  } else if (avgStab >= 72) {
+    grade = "A";
+    gradeCls = "grade-a";
+    gradeText = "안정적 경기력";
+  } else if (avgStab < 58) {
+    grade = "C";
+    gradeCls = "grade-c";
+    gradeText = "집중 교정 권장";
+  }
+
+  const danceKo = {
+    Waltz: "왈츠 (Waltz)",
+    Tango: "탱고 (Tango)",
+    Rumba: "룸바 (Rumba)",
+    ChaChaCha: "차차차 (ChaChaCha)",
+  }[danceKey] || danceKey;
+
+  const rateMetric = (val, goodLim, warnLim, lowerIsBetter = true) => {
+    if (!Number.isFinite(val)) return { label: "측정대기", cls: "good" };
+    if (lowerIsBetter) {
+      if (val <= goodLim) return { label: "우수", cls: "excellent" };
+      if (val <= warnLim) return { label: "보완", cls: "caution" };
+      return { label: "집중교정", cls: "focus" };
+    }
+    if (val >= goodLim) return { label: "우수", cls: "excellent" };
+    if (val >= warnLim) return { label: "양호", cls: "good" };
+    return { label: "보완", cls: "caution" };
+  };
+
+  const postureRate = rateMetric(avgLTilt, 6.0, 14.0, true);
+  const frameRate = rateMetric(avgStab, 80.0, 65.0, false);
+  const lowerRate = Number.isFinite(avgLKnee)
+    ? avgLKnee >= 140 && avgLKnee <= 165
+      ? { label: "우수", cls: "excellent" }
+      : { label: "보완", cls: "caution" }
+    : { label: "측정대기", cls: "good" };
+  const syncRate = rateMetric(avgSync, 1.5, 4.0, true);
+
+  const diagRows = [
+    {
+      area: "1. 자세 · 축 안정성 (TQ-Posture)",
+      metric: `L ${fmt(avgLTilt, 1, "°")} / F ${fmt(avgFTilt, 1, "°")}`,
+      rate: postureRate,
+      finding:
+        avgLTilt <= 6
+          ? "회전 및 이동 구간에서 상체 수직 축과 어깨 수평이 안정적으로 유지됩니다."
+          : "이동·회전 전환 시 어깨선 기울기 편차가 발생합니다. 승모근 긴장을 풀고 흉곽 상단 수평을 고정하세요.",
+    },
+    {
+      area: "2. 프레임 · 상체 홀드 (TQ-Frame)",
+      metric: `종합 안정성 ${fmt(avgStab, 1, "점")}`,
+      rate: frameRate,
+      finding:
+        avgStab >= 75
+          ? "클로즈 홀드 프레임의 폭과 팔꿈치 지지력이 경기 기준에 부합합니다."
+          : "스윙 정점 부근에서 프레임 유지력이 소폭 저하됩니다. 견갑골 하강 및 광배근 연결을 강화해야 합니다.",
+    },
+    {
+      area: "3. 하체 드라이브 · Rise & Fall",
+      metric: `무릎 L ${fmt(avgLKnee, 1, "°")} / Rise폭 ${fmt(riseSpan, 1, "%")}`,
+      rate: lowerRate,
+      finding:
+        Number.isFinite(avgLKnee) && avgLKnee > 165
+          ? "무릎 신전 비중이 높아 로어링(Lowering) 깊이가 다소 얕습니다. 1박 진입 전 발목·무릎 압축을 충분히 활용하세요."
+          : "하체 압축과 상승(Rise) 전환이 자연스럽게 연결되어 추진력을 안정적으로 전달합니다.",
+    },
+    {
+      area: "4. 커플 연결 · 동기화 (PS-Sync)",
+      metric: `Rise 동기화 오차 ${fmt(avgSync, 2, "%")}`,
+      rate: syncRate,
+      finding:
+        avgSync <= 1.5
+          ? "Leader와 Follower의 수직 리듬(Rise & Fall) 타이밍이 매우 정밀하게 일치합니다."
+          : "커플 간 상승·하강 타이밍에 미세한 시차가 관찰됩니다. 1박 로어링 시점을 호흡과 함께 일치시키세요.",
+    },
+  ];
+
+  const execSummary = `${danceKo} 종목 커플(${coupleId})의 총 ${rows.length}프레임(${totalSec.toFixed(1)}초) 생체역학 계측 결과, 종합 프레임 안정성은 ${fmt(avgStab, 1, "점")}(${grade}등급 · ${gradeText})으로 평가되었습니다. Leader–Follower Rise 동기화 오차는 ${fmt(avgSync, 2, "%")}로 ${avgSync <= 1.5 ? "우수한 파트너링 리듬을 보였으며" : "리듬 일체감 보완 여지가 확인되었으며"}, ${avgLTilt > 8 ? `어깨 수평 기울기(L ${fmt(avgLTilt, 1, "°")}) 안정화와 하체 로어링 깊이 확보를 최우선 교정 과제로 권장합니다.` : "현재의 안정적인 프레임 밸런스를 바탕으로 스윙 볼륨과 플로어 표현력을 확장하는 훈련을 권장합니다."}`;
+
+  const prescriptions = [
+    {
+      title: "처방 1. 상체 프레임 · 어깨 수평 고정 드릴 (목표: 어깨 기울기 5° 이내)",
+      body: `현재 Leader 평균 어깨 기울기 ${fmt(avgLTilt, 1, "°")} / Follower ${fmt(avgFTilt, 1, "°")} 기준입니다. 거울 앞에서 팔꿈치를 어깨선보다 약간 앞에 두고 3박 스웨이 없이 제자리 로어링·라이즈를 10회 × 3세트 반복하세요.`,
+    },
+    {
+      title: "처방 2. 하체 로어링 & 무릎 압축 강화 (목표: 무릎 굴곡 145°–160° 구간 활용)",
+      body: `현재 평균 무릎 각도(L ${fmt(avgLKnee, 1, "°")} / F ${fmt(avgFKnee, 1, "°")})에서 1박 진입 직전 발목·무릎을 부드럽게 낮춘 뒤 볼(Ball)을 통해 지연 상승(Delayed Rise)하는 연습을 적용하세요.`,
+    },
+    {
+      title: "처방 3. 커플 센터 호흡 및 Rise 동기화 점검 (목표: 동기화 오차 1.0% 이하)",
+      body: `현재 동기화 오차 ${fmt(avgSync, 2, "%")}입니다. 음악 없이 카운트(1-2-3)에 맞춰 두 사람의 흉곽 접점을 유지한 채 동일 속도로 상승·하강하는 슬로우 모션 드릴을 병행하세요.`,
+    },
+  ];
+
+  const topHtml = `
+    <div class="consult-doc-header">
+      <div>
+        <span class="consult-doc-sub">WDSF AJS TECHNICAL CONSULTATION REPORT</span>
+        <h4 class="consult-doc-title">댄스스포츠 생체역학 전문 상담해설지</h4>
+      </div>
+      <div class="consult-grade-box">
+        <span class="consult-grade-badge ${gradeCls}">${grade}</span>
+        <div class="consult-grade-meta">
+          <strong>${gradeText}</strong>
+          <span>안정성 ${fmt(avgStab, 1, "점")} / 100</span>
+        </div>
+      </div>
+    </div>
+    <div class="consult-meta-grid">
+      <div class="consult-meta-cell"><span class="consult-meta-label">종목 / 커플 ID</span><span class="consult-meta-val">${escapeHtmlAuth(danceKo)} · ${escapeHtmlAuth(coupleId)}</span></div>
+      <div class="consult-meta-cell"><span class="consult-meta-label">상담(발행) 일자</span><span class="consult-meta-val">${escapeHtmlAuth(todayStr)}</span></div>
+      <div class="consult-meta-cell"><span class="consult-meta-label">분석 구간 · 프레임</span><span class="consult-meta-val">${rows.length} Frames (${totalSec.toFixed(1)}s)</span></div>
+      <div class="consult-meta-cell"><span class="consult-meta-label">해설 관점</span><span class="consult-meta-val">${escapeHtmlAuth(styleLabel)}</span></div>
+    </div>
+    <div class="consult-section">
+      <h4 class="consult-sec-title">Ⅰ. 심판위원 종합 총평</h4>
+      <p class="consult-summary-box">${escapeHtmlAuth(execSummary)}</p>
+    </div>
+    <div class="consult-section">
+      <h4 class="consult-sec-title">Ⅱ. 4대 핵심 영역 정밀 진단표</h4>
+      <table class="consult-table">
+        <thead>
+          <tr>
+            <th>평가 영역</th>
+            <th>계측 수치</th>
+            <th>판정</th>
+            <th>전문 심판 소견</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${diagRows
+            .map(
+              (r) => `<tr>
+                <td><strong>${escapeHtmlAuth(r.area)}</strong></td>
+                <td><code>${escapeHtmlAuth(r.metric)}</code></td>
+                <td><span class="consult-rating ${r.rate.cls}">${r.rate.label}</span></td>
+                <td>${escapeHtmlAuth(r.finding)}</td>
+              </tr>`
+            )
+            .join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  const bottomHtml = `
+    <div class="consult-section">
+      <h4 class="consult-sec-title">Ⅳ. 맞춤형 훈련 처방 및 차기 레슨 목표</h4>
+      <ul class="consult-rx-list">
+        ${prescriptions
+          .map(
+            (rx) => `<li class="consult-rx-item">
+              <strong>${escapeHtmlAuth(rx.title)}</strong>
+              <span>${escapeHtmlAuth(rx.body)}</span>
+            </li>`
+          )
+          .join("")}
+      </ul>
+    </div>
+    <div class="consult-sign-row">
+      <span>발행일: ${escapeHtmlAuth(todayStr)} · 기준: WDSF AJS 생체역학 계측 데이터</span>
+      <span class="consult-sign-stamp">담당 심판위원 / Dancesport Lab 분석실 (인)</span>
+    </div>
+  `;
+
+  const plainText = [
+    "================================================================",
+    "댄스스포츠 생체역학 전문 상담해설지 (WDSF AJS CONSULTATION REPORT)",
+    "================================================================",
+    `• 종목 / 커플 ID : ${danceKo} / ${coupleId}`,
+    `• 상담(발행) 일자 : ${todayStr}`,
+    `• 분석 구간      : ${rows.length} Frames (${totalSec.toFixed(1)}s) | 관점: ${styleLabel}`,
+    `• 종합 판정      : ${grade}등급 (${gradeText}) — 프레임 안정성 ${fmt(avgStab, 1, "점")}/100`,
+    "",
+    "[Ⅰ. 심판위원 종합 총평]",
+    execSummary,
+    "",
+    "[Ⅱ. 4대 핵심 영역 정밀 진단표]",
+    ...diagRows.map((r) => `- ${r.area} | ${r.metric} | [${r.rate.label}] ${r.finding}`),
+    "",
+    "[Ⅲ. 시계열 구간별 동작 해설]",
+    ...cues.map((c) => `[${c.timeLabel}] ${c.title}\n  ${c.text}`),
+    "",
+    "[Ⅳ. 맞춤형 훈련 처방 및 차기 레슨 목표]",
+    ...prescriptions.map((rx) => `- ${rx.title}\n  ${rx.body}`),
+    "",
+    "----------------------------------------------------------------",
+    "담당 심판위원 / Dancesport Lab 생체역학 분석실 (인)",
+  ].join("\n");
+
+  return { topHtml, bottomHtml, plainText };
+}
+
 function createAnalysisNarrationCorner(cfg) {
   const segGrid = document.getElementById(cfg.segGridId);
   const narrList = document.getElementById(cfg.narrListId);
+  const consultSheet = cfg.consultSheetId ? document.getElementById(cfg.consultSheetId) : null;
+  const consultTop = cfg.consultTopId ? document.getElementById(cfg.consultTopId) : null;
+  const consultBottom = cfg.consultBottomId ? document.getElementById(cfg.consultBottomId) : null;
   const styleSel = document.getElementById(cfg.styleSelectId);
   const rateSel = document.getElementById(cfg.rateSelectId);
   const btnSync = document.getElementById(cfg.btnSyncId);
@@ -2811,6 +3033,7 @@ function createAnalysisNarrationCorner(cfg) {
   const btnStop = document.getElementById(cfg.btnStopId);
   const btnCopy = document.getElementById(cfg.btnCopyId);
   const btnTxt = document.getElementById(cfg.btnTxtId);
+  const btnPrint = cfg.btnPrintId ? document.getElementById(cfg.btnPrintId) : null;
   const tagEl = document.getElementById(cfg.tagId);
   const captionEl = document.getElementById(cfg.captionId);
   const videoEl = document.getElementById(cfg.videoId);
@@ -2818,6 +3041,7 @@ function createAnalysisNarrationCorner(cfg) {
   let currentRows = [];
   let segments = [];
   let cues = [];
+  let latestPlainSheet = "";
   let isSpeaking = false;
   let isPaused = false;
   let activeCueIdx = -1;
@@ -2945,9 +3169,15 @@ function createAnalysisNarrationCorner(cfg) {
 
     segments = buildVideoSegments(currentRows);
     cues = buildJudgeNarrationScript(currentRows, segments, style, danceKey, coupleId);
+    const styleLabel = styleSel?.selectedOptions?.[0]?.textContent || "WDSF 국제심판 정밀 해설";
+    const consultData = buildConsultationSheetContent(currentRows, segments, cues, styleLabel, danceKey, coupleId);
+    latestPlainSheet = consultData.plainText;
+
+    if (consultTop) consultTop.innerHTML = consultData.topHtml;
+    if (consultBottom) consultBottom.innerHTML = consultData.bottomHtml;
 
     // Enable controls
-    [btnSync, btnPlay, btnCopy, btnTxt].forEach((b) => {
+    [btnSync, btnPlay, btnCopy, btnTxt, btnPrint].forEach((b) => {
       if (b) b.disabled = cues.length === 0;
     });
 
@@ -3004,7 +3234,7 @@ function createAnalysisNarrationCorner(cfg) {
     }
 
     if (captionEl && cues.length) {
-      captionEl.textContent = `해설 준비 완료 (${cues.length}개 큐 · ${styleSel?.selectedOptions?.[0]?.textContent || "심판 해설"}). [▶ 영상+심판 해설 동시 재생]을 눌러 들어보세요.`;
+      captionEl.textContent = `전문 상담해설지 생성 완료 (${cues.length}개 구간 · ${styleLabel}). [상담해설지 인쇄 / PDF] 또는 [▶ 영상+심판 해설 동시 재생]을 이용해 보세요.`;
     }
     highlightSegmentByTime(0);
   }
@@ -3034,10 +3264,10 @@ function createAnalysisNarrationCorner(cfg) {
 
   btnCopy?.addEventListener("click", async () => {
     if (!cues.length) return;
-    const text = cues.map((c) => `[${c.timeLabel}] ${c.title}\n${c.text}`).join("\n\n");
+    const text = latestPlainSheet || cues.map((c) => `[${c.timeLabel}] ${c.title}\n${c.text}`).join("\n\n");
     try {
       await navigator.clipboard.writeText(text);
-      if (captionEl) captionEl.textContent = "심판위원 동작 해설 대본이 클립보드에 복사되었습니다.";
+      if (captionEl) captionEl.textContent = "전문 상담해설지 전문이 클립보드에 복사되었습니다.";
     } catch {
       if (captionEl) captionEl.textContent = "클립보드 복사를 지원하지 않는 환경입니다. [TXT 저장] 버튼을 이용해 주세요.";
     }
@@ -3045,12 +3275,40 @@ function createAnalysisNarrationCorner(cfg) {
 
   btnTxt?.addEventListener("click", () => {
     if (!cues.length) return;
-    const text = cues.map((c) => `[${c.timeLabel}] ${c.title}\n${c.text}`).join("\n\n");
+    const text = latestPlainSheet || cues.map((c) => `[${c.timeLabel}] ${c.title}\n${c.text}`).join("\n\n");
     const blob = new Blob(["\uFEFF" + text], { type: "text/plain;charset=utf-8;" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `dancesport_judge_narration_${cfg.prefix}.txt`;
+    a.download = `dancesport_consultation_sheet_${cfg.prefix}.txt`;
     a.click();
+  });
+
+  btnPrint?.addEventListener("click", () => {
+    if (!consultSheet || !cues.length) return;
+    const win = window.open("", "_blank", "width=900,height=1040");
+    if (!win) {
+      window.print();
+      return;
+    }
+    win.document.write(`<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>댄스스포츠 생체역학 전문 상담해설지</title>
+  <link rel="stylesheet" href="${new URL("./styles.css", window.location.href).href}" />
+  <style>
+    body { background: #ffffff; padding: 24px; }
+    .consult-sheet { max-width: 820px; margin: 0 auto; border: 1px solid #18181b; }
+    .narr-cue-list { max-height: none !important; overflow: visible !important; }
+    @page { size: A4; margin: 14mm; }
+  </style>
+</head>
+<body>
+  ${consultSheet.outerHTML}
+  <script>window.onload = () => { setTimeout(() => window.print(), 250); };<\/script>
+</body>
+</html>`);
+    win.document.close();
   });
 
   videoEl?.addEventListener("timeupdate", () => {
@@ -3073,6 +3331,9 @@ const demoAnalysisCorner = createAnalysisNarrationCorner({
   prefix: "demo",
   segGridId: "demo-segment-grid",
   narrListId: "demo-narr-list",
+  consultSheetId: "demo-consult-sheet",
+  consultTopId: "demo-consult-top",
+  consultBottomId: "demo-consult-bottom",
   styleSelectId: "demo-narr-style",
   rateSelectId: "demo-narr-rate",
   btnSyncId: "btn-demo-narr-sync",
@@ -3081,6 +3342,7 @@ const demoAnalysisCorner = createAnalysisNarrationCorner({
   btnStopId: "btn-demo-narr-stop",
   btnCopyId: "btn-demo-narr-copy",
   btnTxtId: "btn-demo-narr-txt",
+  btnPrintId: "btn-demo-narr-print",
   tagId: "demo-narr-tag",
   captionId: "demo-narr-caption",
   videoId: "demo-video",
@@ -3094,6 +3356,9 @@ const liveAnalysisCorner = createAnalysisNarrationCorner({
   prefix: "live",
   segGridId: "live-segment-grid",
   narrListId: "live-narr-list",
+  consultSheetId: "live-consult-sheet",
+  consultTopId: "live-consult-top",
+  consultBottomId: "live-consult-bottom",
   styleSelectId: "live-narr-style",
   rateSelectId: "live-narr-rate",
   btnSyncId: "btn-live-narr-sync",
@@ -3102,6 +3367,7 @@ const liveAnalysisCorner = createAnalysisNarrationCorner({
   btnStopId: "btn-live-narr-stop",
   btnCopyId: "btn-live-narr-copy",
   btnTxtId: "btn-live-narr-txt",
+  btnPrintId: "btn-live-narr-print",
   tagId: "live-narr-tag",
   captionId: "live-narr-caption",
   videoId: "live-video",
