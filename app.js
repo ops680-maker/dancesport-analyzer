@@ -1813,6 +1813,24 @@ function sampleClientPathAt(pts, t) {
   return { x: last.x, y: last.y };
 }
 
+function drawRoleBadge(ctx, x, y, color, text, vw) {
+  const r = Math.max(10, Math.round(vw / 96));
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = Math.max(1.5, vw / 640);
+  ctx.stroke();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `700 ${Math.max(11, Math.round(r * 1.1))}px "JetBrains Mono", system-ui, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x, y + 0.5);
+  ctx.restore();
+}
+
 function drawPoseOverlay(poses = []) {
   const vw = liveVideo.videoWidth || 1280;
   const vh = liveVideo.videoHeight || 720;
@@ -1825,78 +1843,57 @@ function drawPoseOverlay(poses = []) {
 
   const curT = liveVideo.currentTime || 0;
 
-  // 1) Draw user-recorded movement paths (동선 가이드)
-  [0, 1].forEach((idx) => {
-    const pts = livePaths[idx];
-    if (!pts || !pts.length) return;
-    const color = idx === 0 ? "#38bdf8" : "#fb7185";
-    const prefix = idx === 0 ? "L" : "F";
-    ctx.save();
-    ctx.globalAlpha = liveRunning ? 0.45 : 0.92;
-    if (pts.length >= 2) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = Math.max(2.5, vw / 420);
-      ctx.setLineDash([8, 6]);
-      ctx.beginPath();
-      ctx.moveTo(pts[0].x * vw, pts[0].y * vh);
-      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x * vw, pts[i].y * vh);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    const dotR = Math.max(5.5, vw / 210);
-    const fontSize = Math.max(11, Math.round(vw / 92));
-    ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
-    pts.forEach((p, i) => {
-      const px = p.x * vw;
-      const py = p.y * vh;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(px, py, dotR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      if (!liveRunning) {
+  // 1) Setup mode only (!liveRunning): show user-recorded movement path & waypoints
+  if (!liveRunning) {
+    [0, 1].forEach((idx) => {
+      const pts = livePaths[idx];
+      if (!pts || !pts.length) return;
+      const color = idx === 0 ? "#38bdf8" : "#fb7185";
+      const prefix = idx === 0 ? "L" : "F";
+      ctx.save();
+      ctx.globalAlpha = 0.9;
+      if (pts.length >= 2) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(2, vw / 480);
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x * vw, pts[0].y * vh);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x * vw, pts[i].y * vh);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      const dotR = Math.max(5, vw / 220);
+      const fontSize = Math.max(11, Math.round(vw / 94));
+      ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+      pts.forEach((p, i) => {
+        const px = p.x * vw;
+        const py = p.y * vh;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(px, py, dotR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
         const tag = `${prefix}${i + 1} (${formatMmSs(p.t)})`;
         ctx.fillStyle = "rgba(20, 24, 31, 0.78)";
         const tw = ctx.measureText(tag).width + 8;
         ctx.fillRect(px + dotR + 3, py - fontSize * 0.75, tw, fontSize + 4);
         ctx.fillStyle = "#ffffff";
         ctx.fillText(tag, px + dotR + 7, py + fontSize * 0.15);
-      }
+      });
+      ctx.restore();
     });
-    ctx.restore();
-  });
+  }
 
-  // 2) Draw live floor trajectory trails (실시간 이동 동선 궤적)
-  [0, 1].forEach((idx) => {
-    const trail = liveTrailPts[idx];
-    if (!trail || trail.length < 2) return;
-    const color = idx === 0 ? "#38bdf8" : "#fb7185";
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = Math.max(3, vw / 360);
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.globalAlpha = 0.65;
-    ctx.beginPath();
-    ctx.moveTo(trail[0].x * vw, trail[0].y * vh);
-    for (let i = 1; i < trail.length; i++) {
-      ctx.lineTo(trail[i].x * vw, trail[i].y * vh);
-    }
-    ctx.stroke();
-    ctx.restore();
-  });
-
-  // 3) Draw tracked dancer skeletons & crosshairs
-  const comPts = [];
+  // 2) Draw tracked dancer skeletons + compact L/F badge (clean broadcast view)
   const drawnSlots = [false, false];
   poses.forEach((lm, idx) => {
     if (!lm) return;
     drawnSlots[idx] = true;
     const color = idx === 0 ? "#38bdf8" : "#fb7185";
     ctx.strokeStyle = color;
-    ctx.lineWidth = Math.max(2.5, vw / 360);
+    ctx.lineWidth = Math.max(2.2, vw / 420);
     for (const [a, b] of MP_EDGES) {
       const pa = lm[a];
       const pb = lm[b];
@@ -1911,50 +1908,39 @@ function drawPoseOverlay(poses = []) {
       const p = lm[k];
       if (!p) continue;
       ctx.beginPath();
-      ctx.arc(p.x * vw, p.y * vh, Math.max(3.5, vw / 280), 0, Math.PI * 2);
+      ctx.arc(p.x * vw, p.y * vh, Math.max(3, vw / 320), 0, Math.PI * 2);
       ctx.fill();
     }
     const shM = { x: 0.5 * (lm[11].x + lm[12].x), y: 0.5 * (lm[11].y + lm[12].y) };
     const hpM = { x: 0.5 * (lm[23].x + lm[24].x), y: 0.5 * (lm[23].y + lm[24].y) };
-    const cxNorm = 0.6 * hpM.x + 0.4 * shM.x;
-    const cyNorm = 0.6 * hpM.y + 0.4 * shM.y;
-    const cx = cxNorm * vw;
-    const cy = cyNorm * vh;
-    comPts.push({ x: cx, y: cy });
-    if (liveRunning) {
-      liveTrailPts[idx].push({ x: cxNorm, y: cyNorm });
-      if (liveTrailPts[idx].length > 180) liveTrailPts[idx].shift();
-    }
+    const cx = (0.6 * hpM.x + 0.4 * shM.x) * vw;
+    const cy = (0.6 * hpM.y + 0.4 * shM.y) * vh;
     ctx.fillStyle = "#facc15";
     ctx.beginPath();
-    ctx.arc(cx, cy, Math.max(5.5, vw / 180), 0, Math.PI * 2);
+    ctx.arc(cx, cy, Math.max(4.5, vw / 220), 0, Math.PI * 2);
     ctx.fill();
 
-    // Live tracking crosshair follows the locked dancer
-    drawTargetCrosshair(ctx, cx, cy, color, idx === 0 ? "L 추적" : "F 추적", vw);
+    // Compact L / F badge above head (no cluttered crosshair or trail lines)
+    const head = lm[0];
+    const badgeX = (head ? head.x : shM.x) * vw;
+    const badgeY = Math.max(18, (head ? head.y : shM.y) * vh - Math.max(22, vh * 0.045));
+    drawRoleBadge(ctx, badgeX, badgeY, color, idx === 0 ? "L" : "F", vw);
   });
 
-  // 4) Before/between pose frames, show interpolated path guide or single-point anchor
-  [0, 1].forEach((idx) => {
-    if (drawnSlots[idx]) return;
-    const color = idx === 0 ? "#38bdf8" : "#fb7185";
-    const prefix = idx === 0 ? "L" : "F";
-    if (livePaths[idx]?.length) {
-      const g = sampleClientPathAt(livePaths[idx], curT);
-      if (g) drawTargetCrosshair(ctx, g.x * vw, g.y * vh, color, `${prefix} 동선`, vw);
-    } else if (liveAnchors[idx]) {
-      const pt = liveAnchors[idx];
-      drawTargetCrosshair(ctx, pt.x * vw, pt.y * vh, color, `${prefix} 지정`, vw);
-    }
-  });
-
-  if (comPts.length >= 2) {
-    ctx.strokeStyle = "#5eead4";
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(comPts[0].x, comPts[0].y);
-    ctx.lineTo(comPts[1].x, comPts[1].y);
-    ctx.stroke();
+  // 3) Setup mode only (!liveRunning): show current-time guide or single-point anchor
+  if (!liveRunning) {
+    [0, 1].forEach((idx) => {
+      if (drawnSlots[idx]) return;
+      const color = idx === 0 ? "#38bdf8" : "#fb7185";
+      const prefix = idx === 0 ? "L" : "F";
+      if (livePaths[idx]?.length) {
+        const g = sampleClientPathAt(livePaths[idx], curT);
+        if (g) drawTargetCrosshair(ctx, g.x * vw, g.y * vh, color, `${prefix} 동선`, vw);
+      } else if (liveAnchors[idx]) {
+        const pt = liveAnchors[idx];
+        drawTargetCrosshair(ctx, pt.x * vw, pt.y * vh, color, `${prefix} 지정`, vw);
+      }
+    });
   }
 }
 
