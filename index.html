@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
   <link
@@ -25,8 +25,11 @@
   <header class="site-header">
     <div class="header-inner">
       <div class="brand-block">
-        <h1 class="brand-title">Dancesport Analyzer</h1>
-        <span class="brand-sub">6-Stage Biomechanics Pipeline</span>
+        <span class="brand-mark" aria-hidden="true">DA</span>
+        <div class="brand-text">
+          <span class="brand-title">Dancesport Analyzer</span>
+          <span class="brand-sub">Biomechanics &amp; WDSF AJS</span>
+        </div>
       </div>
       <nav class="nav-tabs" role="tablist" aria-label="분석 모드 전환">
         <button id="tab-btn-demo" class="nav-tab active" role="tab" aria-selected="true" data-tab="demo">
@@ -49,6 +52,80 @@
       </div>
     </div>
   </header>
+
+  <!-- ================================================================ -->
+  <!-- Editorial Main Hero Showcase                                     -->
+  <!-- ================================================================ -->
+  <section id="main-hero" class="hero-stage" aria-label="댄스스포츠 생체역학 분석 플랫폼 소개">
+    <div class="hero-inner">
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <p class="hero-kicker">DANCESPORT BIOMECHANICS · WDSF AJS SUITE</p>
+          <h1 class="hero-headline">
+            움직임의 미학을<br />정밀한 생체역학 데이터로.
+          </h1>
+          <p class="hero-lead">
+            YOLOv8-Pose · ByteTrack 6단계 포즈 복원 파이프라인과 WDSF AJS 심사 기준을 결합했습니다.
+            어깨 수평, Rise &amp; Fall, 하체 드라이브, 커플 동기화부터 전문 심판위원 음성 해설까지 한 화면에서 검증하세요.
+          </p>
+          <div class="hero-actions">
+            <button id="btn-hero-demo" class="btn-hero-primary" type="button">샘플 분석 대시보드 보기</button>
+            <button id="btn-hero-live" class="btn-hero-ghost" type="button">내 영상 AI 분석 · 해설 시작</button>
+          </div>
+          <div class="hero-metrics">
+            <div class="hero-metric">
+              <span class="hero-metric-val">6-Stage</span>
+              <span class="hero-metric-label">추적 · 칼만 복원 · PDF</span>
+            </div>
+            <div class="hero-metric">
+              <span class="hero-metric-val">WDSF AJS</span>
+              <span class="hero-metric-label">TQ · MM · PS · CP 채점</span>
+            </div>
+            <div class="hero-metric">
+              <span class="hero-metric-val">Live TTS</span>
+              <span class="hero-metric-label">심판위원 동작 해설 · 녹화</span>
+            </div>
+          </div>
+        </div>
+
+        <figure class="hero-visual">
+          <img
+            src="./hero_ballroom.jpg"
+            alt="그랜드 볼룸에서 클래식 왈츠 클로즈 홀드 동작을 펼치는 댄스스포츠 커플"
+            loading="eager"
+          />
+          <figcaption class="hero-caption">
+            <span class="hero-caption-title">STANDARD WALTZ · CLOSED HOLD</span>
+            <span class="hero-caption-meta">FRAME · RISE &amp; FALL · ALIGNMENT</span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <div class="hero-pillars">
+        <div class="hero-pillar">
+          <span class="pillar-num">01</span>
+          <div>
+            <h3>6단계 생체역학 복원</h3>
+            <p>YOLOv8-Pose · ByteTrack · 의상 Re-ID에 뼈 길이 제약·스플라인·2D 칼만 필터를 적용합니다.</p>
+          </div>
+        </div>
+        <div class="hero-pillar">
+          <span class="pillar-num">02</span>
+          <div>
+            <h3>WDSF AJS 채점 &amp; 심층 코칭</h3>
+            <p>왈츠·탱고·룸바·차차차 종목별 임계값 환산, 9개 항목 맞춤형 코칭, A4 PDF 리포트를 생성합니다.</p>
+          </div>
+        </div>
+        <div class="hero-pillar">
+          <span class="pillar-num">03</span>
+          <div>
+            <h3>심판위원 동작 해설 · 유튜브 연동</h3>
+            <p>4구간 핵심 동작 분석과 한국어 음성 나레이션, 유튜브·웹캠 실시간 스켈레톤 분석을 지원합니다.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <main class="main-container">
     <div id="sample-mode-banner" class="sample-notice-bar">

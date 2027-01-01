@@ -551,6 +551,18 @@ tabButtons.forEach((btn) => {
   });
 });
 
+document.getElementById("btn-hero-demo")?.addEventListener("click", () => {
+  activateTab("demo");
+  document.getElementById("panel-demo")?.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+document.getElementById("btn-hero-live")?.addEventListener("click", () => {
+  activateTab("live");
+  if (isAuthorized()) {
+    document.getElementById("panel-live")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+});
+
 // ============================================================================
 // Auth Modal & Master Admin UI Controls
 // ============================================================================
