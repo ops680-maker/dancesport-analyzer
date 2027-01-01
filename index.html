@@ -354,6 +354,7 @@
               <h3 class="panel-title">댄서별 세부 생체역학 요약</h3>
               <span class="panel-subtitle">Leader (ID 1) vs Follower (ID 2)</span>
             </div>
+            <div class="table-scroll">
             <table class="data-table">
               <thead>
                 <tr>
@@ -364,6 +365,7 @@
               </thead>
               <tbody id="demo-summary-tbody"></tbody>
             </table>
+            </div>
           </div>
 
           <div class="surface-panel">
@@ -421,6 +423,7 @@
             </div>
           </div>
 
+          <div class="table-scroll">
           <table class="data-table">
             <thead>
               <tr>
@@ -434,6 +437,7 @@
             </thead>
             <tbody id="wdsf-sheet-tbody"></tbody>
           </table>
+          </div>
         </div>
 
         <div class="surface-panel">
@@ -547,6 +551,7 @@
 
           <div class="control-bar">
             <span class="panel-subtitle">Leader(청색) · Follower(적색) · 무게중심(황색)</span>
+            <button id="btn-live-swap-roles" class="btn" type="button" disabled>리더 ↔ 팔로워 바꾸기</button>
             <span id="live-frame-readout" class="time-readout">분석 프레임: 0</span>
           </div>
 
@@ -806,6 +811,7 @@
           <div class="panel-header">
             <h3 class="panel-title">세부 요약 및 AI 코칭 피드백</h3>
           </div>
+          <div class="table-scroll">
           <table class="data-table" style="margin-bottom: 18px;">
             <thead>
               <tr>
@@ -818,6 +824,7 @@
               <tr><td colspan="3">CSV 파일을 업로드하면 요약 지표가 표시됩니다.</td></tr>
             </tbody>
           </table>
+          </div>
           <ul id="csv-feedback-list" class="feedback-list">
             <li class="feedback-item">로컬 파이프라인 결과(`3_biomechanics.csv`)를 선택해 분석을 확인하세요.</li>
           </ul>
@@ -902,6 +909,7 @@
             <span class="panel-subtitle">부관리자가 로그인 화면에서 신청한 번호가 이곳에 표시됩니다. [승인] 버튼을 누르면 즉시 사용 가능합니다.</span>
           </div>
         </div>
+        <div class="table-scroll">
         <table class="data-table">
           <thead>
             <tr>
@@ -917,6 +925,7 @@
             <tr><td colspan="6">등록된 부관리자가 없습니다.</td></tr>
           </tbody>
         </table>
+        </div>
       </div>
 
       <div class="surface-panel">
@@ -933,11 +942,11 @@
           </div>
           <div class="form-field">
             <label for="master-edit-pin">새 비밀번호(PIN)</label>
-            <input id="master-edit-pin" type="password" placeholder="4자리 이상" minlength="4" required />
+            <input id="master-edit-pin" type="password" placeholder="6자리 이상" minlength="6" required />
           </div>
           <div class="form-field">
             <label for="master-edit-pin2">새 비밀번호 확인</label>
-            <input id="master-edit-pin2" type="password" placeholder="동일하게 입력" minlength="4" required />
+            <input id="master-edit-pin2" type="password" placeholder="동일하게 입력" minlength="6" required />
           </div>
           <div class="form-field">
             <label for="master-edit-name">정관리자 표기명</label>
@@ -972,14 +981,18 @@
       <form id="form-login-master" class="auth-form">
         <div class="form-field">
           <label for="login-master-id">정관리자 아이디 또는 전화번호</label>
-          <input id="login-master-id" type="text" placeholder="admin 또는 010-0000-0000" required />
+          <input id="login-master-id" type="text" placeholder="아이디 또는 전화번호" required />
         </div>
         <div class="form-field">
           <label for="login-master-pin">비밀번호(PIN)</label>
           <input id="login-master-pin" type="password" placeholder="비밀번호 입력" required />
         </div>
-        <button class="btn btn-primary" type="submit">정관리자로 로그인</button>
-        <p class="auth-hint">초기 정관리자 기본값: <code>admin</code> (또는 <code>010-0000-0000</code>) / 비밀번호 <code>1234</code> — 로그인 후 [정관리자 관리] 탭에서 즉시 변경하세요.</p>
+        <div id="login-master-pin2-field" class="form-field hidden">
+          <label for="login-master-pin2">비밀번호 확인</label>
+          <input id="login-master-pin2" type="password" placeholder="동일하게 입력" autocomplete="new-password" />
+        </div>
+        <button id="btn-login-master-submit" class="btn btn-primary" type="submit">정관리자로 로그인</button>
+        <p id="master-setup-note" class="auth-hint hidden">이 브라우저에는 아직 정관리자 비밀번호가 없습니다. 아이디에 <code>admin</code>을 입력하고 6자리 이상의 새 비밀번호를 정해 주세요. 비밀번호는 이 브라우저에만 저장됩니다.</p>
       </form>
 
       <!-- 2. Sub-Admin Login (Phone Approved Only) -->
@@ -1015,7 +1028,7 @@
           <input id="apply-sub-memo" type="text" placeholder="예: 대한댄스스포츠연맹 코치" />
         </div>
         <button class="btn btn-primary" type="submit">전화번호 승인 신청하기</button>
-        <p class="auth-hint">신청 후 정관리자가 [정관리자 관리] 탭에서 전화번호를 승인하면 [부관리자 로그인]으로 입장할 수 있습니다.</p>
+        <p class="auth-hint"><strong>신청 정보는 이 기기의 이 브라우저에만 저장되며 정관리자에게 전송되지 않습니다.</strong> 정관리자가 같은 브라우저에서 승인해야 로그인할 수 있습니다.</p>
       </form>
     </div>
   </div>

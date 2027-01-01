@@ -744,6 +744,17 @@ select:focus-visible {
   margin-bottom: var(--section-gap);
 }
 
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 600px) {
+  #wdsf-sheet-tbody td {
+    min-width: 88px;
+  }
+}
+
 .data-table {
   width: 100%;
   border-collapse: collapse;

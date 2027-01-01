@@ -6,6 +6,8 @@
  *   3. Local 3_biomechanics.csv drag-and-drop report viewer
  */
 
+import { DancerTracker, sampleTorsoColor, swapRoles, toIsotropic } from "./pose-math.js";
+
 const COLORS = {
   leader: "#0c6e9e",
   follower: "#c8324b",
@@ -408,11 +410,59 @@ function getDefaultAuthStore() {
     master: {
       id: "admin",
       name: "정관리자",
-      phone: "01000000000",
-      pin: "1234",
+      phone: "",
+      pinHash: null, // null = no master PIN has been set on this browser yet
     },
     subAdmins: [],
   };
+}
+
+// PINs are stored as salted PBKDF2 hashes. This only keeps them from being readable
+// in this browser's storage; it is not access control, which needs a server.
+const PIN_ITERATIONS = 210000;
+const LEGACY_DEFAULT_PIN = "1234"; // published by earlier versions, never accepted
+
+const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+
+async function derivePin(pin, saltHex) {
+  const salt = Uint8Array.from(saltHex.match(/../g), (h) => parseInt(h, 16));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations: PIN_ITERATIONS },
+    key,
+    256
+  );
+  return toHex(new Uint8Array(bits));
+}
+
+async function hashPin(pin) {
+  const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+  return { salt, hash: await derivePin(pin, salt) };
+}
+
+async function verifyPin(account, pin) {
+  if (account?.pinHash) return (await derivePin(pin, account.pinHash.salt)) === account.pinHash.hash;
+  return Boolean(account?.pin) && String(account.pin) === pin;
+}
+
+function isMasterConfigured(store) {
+  return Boolean(store.master.pinHash || store.master.pin);
+}
+
+// Replaces readable PINs saved by earlier versions (or old backups) with hashes.
+async function hashStoredPins(store) {
+  for (const account of [store.master, ...store.subAdmins]) {
+    if (!account.pin) continue;
+    account.pinHash = await hashPin(String(account.pin));
+    delete account.pin;
+  }
+  return store;
+}
+
+async function migrateAuthStore() {
+  const store = loadAuthStore();
+  if (![store.master, ...store.subAdmins].some((a) => a.pin)) return;
+  saveAuthStore(await hashStoredPins(store));
 }
 
 function loadAuthStore() {
@@ -425,12 +475,14 @@ function loadAuthStore() {
     }
     const parsed = JSON.parse(raw);
     const def = getDefaultAuthStore();
+    const legacyPin = String(parsed?.master?.pin ?? "");
     return {
       master: {
         id: parsed?.master?.id || def.master.id,
         name: parsed?.master?.name || def.master.name,
         phone: normalizePhone(parsed?.master?.phone || def.master.phone) || def.master.phone,
-        pin: String(parsed?.master?.pin || def.master.pin),
+        pinHash: parsed?.master?.pinHash || null,
+        ...(legacyPin && legacyPin !== LEGACY_DEFAULT_PIN ? { pin: legacyPin } : {}),
       },
       subAdmins: Array.isArray(parsed?.subAdmins) ? parsed.subAdmins : [],
     };
@@ -463,6 +515,7 @@ function loadSession() {
     }
     if (sess.role === "master") {
       const store = loadAuthStore();
+      if (!isMasterConfigured(store)) return null;
       return { role: "master", name: store.master.name, phone: store.master.phone };
     }
     return null;
@@ -632,6 +685,14 @@ const formLoginSub = document.getElementById("form-login-sub");
 const formApplySub = document.getElementById("form-apply-sub");
 
 function setAuthModalMode(mode) {
+  const needsSetup = !isMasterConfigured(loadAuthStore());
+  document.getElementById("master-setup-note")?.classList.toggle("hidden", !needsSetup);
+  const confirmField = document.getElementById("login-master-pin2-field");
+  confirmField?.classList.toggle("hidden", !needsSetup);
+  const confirmInput = document.getElementById("login-master-pin2");
+  if (confirmInput) confirmInput.required = needsSetup;
+  const masterSubmit = document.getElementById("btn-login-master-submit");
+  if (masterSubmit) masterSubmit.textContent = needsSetup ? "비밀번호 설정하고 시작" : "정관리자로 로그인";
   authModeTabs.forEach((t) => t.classList.toggle("active", t.dataset.authMode === mode));
   formLoginMaster?.classList.toggle("hidden", mode !== "master");
   formLoginSub?.classList.toggle("hidden", mode !== "sub");
@@ -816,18 +877,36 @@ authModeTabs.forEach((t) => {
 });
 
 // 1. Master Admin Login
-formLoginMaster?.addEventListener("submit", (e) => {
+formLoginMaster?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const idOrPhone = (document.getElementById("login-master-id")?.value || "").trim();
   const pin = (document.getElementById("login-master-pin")?.value || "").trim();
   const store = loadAuthStore();
+
+  if (!isMasterConfigured(store)) {
+    const pin2 = (document.getElementById("login-master-pin2")?.value || "").trim();
+    if (idOrPhone.toLowerCase() !== store.master.id.toLowerCase()) {
+      showInlineMsg(authModalMsg, `처음 설정할 때는 아이디에 ${store.master.id} 을(를) 입력해 주세요.`, "error");
+      return;
+    }
+    if (pin.length < 6 || pin === "123456" || pin !== pin2) {
+      showInlineMsg(authModalMsg, "추측하기 어려운 6자리 이상 비밀번호를 두 칸에 똑같이 입력해 주세요.", "error");
+      return;
+    }
+    store.master.pinHash = await hashPin(pin);
+    saveAuthStore(store);
+    saveSession({ role: "master", name: store.master.name, phone: store.master.phone });
+    formLoginMaster.reset();
+    handlePostLoginRedirect("live");
+    return;
+  }
 
   const normInputPhone = normalizePhone(idOrPhone);
   const idMatch =
     idOrPhone.toLowerCase() === store.master.id.toLowerCase() ||
     (normInputPhone.length >= 9 && normInputPhone === normalizePhone(store.master.phone));
 
-  if (!idMatch || pin !== store.master.pin) {
+  if (!idMatch || !(await verifyPin(store.master, pin))) {
     showInlineMsg(authModalMsg, "정관리자 아이디(또는 전화번호)와 비밀번호가 일치하지 않습니다.", "error");
     return;
   }
@@ -838,7 +917,7 @@ formLoginMaster?.addEventListener("submit", (e) => {
 });
 
 // 2. Sub-Admin Login (Approved Phone Only)
-formLoginSub?.addEventListener("submit", (e) => {
+formLoginSub?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const phone = normalizePhone(document.getElementById("login-sub-phone")?.value || "");
   const pin = (document.getElementById("login-sub-pin")?.value || "").trim();
@@ -877,7 +956,7 @@ formLoginSub?.addEventListener("submit", (e) => {
     return;
   }
 
-  if (String(user.pin) !== pin) {
+  if (!(await verifyPin(user, pin))) {
     showInlineMsg(authModalMsg, "비밀번호(PIN)가 일치하지 않습니다.", "error");
     return;
   }
@@ -888,7 +967,7 @@ formLoginSub?.addEventListener("submit", (e) => {
 });
 
 // 3. Sub-Admin Registration Request
-formApplySub?.addEventListener("submit", (e) => {
+formApplySub?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const name = (document.getElementById("apply-sub-name")?.value || "").trim();
   const phone = normalizePhone(document.getElementById("apply-sub-phone")?.value || "");
@@ -930,7 +1009,7 @@ formApplySub?.addEventListener("submit", (e) => {
     id: `sub_${Date.now()}`,
     name,
     phone,
-    pin,
+    pinHash: await hashPin(pin),
     memo,
     status: "pending",
     createdAt: new Date().toISOString(),
@@ -940,7 +1019,7 @@ formApplySub?.addEventListener("submit", (e) => {
   formApplySub.reset();
   showInlineMsg(
     authModalMsg,
-    `${name} (${formatPhone(phone)}) 부관리자 신청이 접수되었습니다. 정관리자가 전화번호를 승인하면 로그인할 수 있습니다.`,
+    `${name} (${formatPhone(phone)}) 부관리자 신청을 이 기기에 저장했습니다. 정관리자가 이 기기의 이 브라우저에서 승인하면 로그인할 수 있습니다.`,
     "success"
   );
 });
@@ -958,7 +1037,7 @@ btnLogout?.addEventListener("click", () => {
 });
 
 // Master Admin Panel: Direct Add (Instant Approve)
-document.getElementById("admin-direct-add-form")?.addEventListener("submit", (e) => {
+document.getElementById("admin-direct-add-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!isMaster()) return;
   const msgEl = document.getElementById("admin-add-msg");
@@ -972,11 +1051,14 @@ document.getElementById("admin-direct-add-form")?.addEventListener("submit", (e)
     return;
   }
 
+  const form = e.target;
+  const pinHash = await hashPin(pin);
   const store = loadAuthStore();
   const existing = store.subAdmins.find((u) => normalizePhone(u.phone) === phone);
   if (existing) {
     existing.name = name;
-    existing.pin = pin;
+    existing.pinHash = pinHash;
+    delete existing.pin;
     existing.memo = memo;
     existing.status = "approved";
     existing.approvedAt = new Date().toISOString();
@@ -986,7 +1068,7 @@ document.getElementById("admin-direct-add-form")?.addEventListener("submit", (e)
       id: `sub_${Date.now()}`,
       name,
       phone,
-      pin,
+      pinHash,
       memo,
       status: "approved",
       createdAt: new Date().toISOString(),
@@ -996,7 +1078,7 @@ document.getElementById("admin-direct-add-form")?.addEventListener("submit", (e)
   }
 
   saveAuthStore(store);
-  e.target.reset();
+  form.reset();
   renderAdminPanel();
 });
 
@@ -1025,7 +1107,7 @@ document.getElementById("admin-sub-tbody")?.addEventListener("click", (e) => {
 });
 
 // Master Admin Panel: Update Master Credentials
-document.getElementById("admin-master-creds-form")?.addEventListener("submit", (e) => {
+document.getElementById("admin-master-creds-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!isMaster()) return;
   const msgEl = document.getElementById("admin-master-msg");
@@ -1038,8 +1120,8 @@ document.getElementById("admin-master-creds-form")?.addEventListener("submit", (
     showInlineMsg(msgEl, "올바른 정관리자 전화번호를 입력해 주세요.", "error");
     return;
   }
-  if (pin.length < 4 || pin !== pin2) {
-    showInlineMsg(msgEl, "새 비밀번호가 4자리 이상이며 확인 입력과 동일해야 합니다.", "error");
+  if (pin.length < 6 || pin !== pin2) {
+    showInlineMsg(msgEl, "새 비밀번호가 6자리 이상이며 확인 입력과 동일해야 합니다.", "error");
     return;
   }
   if (!name) {
@@ -1047,9 +1129,11 @@ document.getElementById("admin-master-creds-form")?.addEventListener("submit", (
     return;
   }
 
+  const pinHash = await hashPin(pin);
   const store = loadAuthStore();
   store.master.phone = phone;
-  store.master.pin = pin;
+  store.master.pinHash = pinHash;
+  delete store.master.pin;
   store.master.name = name;
   saveAuthStore(store);
   saveSession({ role: "master", name, phone });
@@ -1094,10 +1178,13 @@ adminImportInput?.addEventListener("change", async (e) => {
       throw new Error("올바른 백업 JSON 형식이 아닙니다.");
     }
     const current = loadAuthStore();
-    const nextStore = {
-      master: parsed.master?.pin ? parsed.master : current.master,
+    const backupPin = parsed.master?.pin;
+    const hasBackupMaster =
+      parsed.master?.pinHash || (backupPin && String(backupPin) !== LEGACY_DEFAULT_PIN);
+    const nextStore = await hashStoredPins({
+      master: hasBackupMaster ? parsed.master : current.master,
       subAdmins: parsed.subAdmins,
-    };
+    });
     saveAuthStore(nextStore);
     renderAdminPanel();
     showInlineMsg(msgEl, `승인 목록 ${nextStore.subAdmins.length}건을 복원했습니다.`, "success");
@@ -1317,7 +1404,47 @@ let liveRunning = false;
 let liveRows = [];
 let liveBaseComL = null;
 let liveBaseComF = null;
+let liveLastPoses = [];
 let liveObjectUrl = null;
+const liveTracker = new DancerTracker();
+const btnLiveSwap = document.getElementById("btn-live-swap-roles");
+const colorProbe = document.createElement("canvas");
+
+function torsoColors(poses) {
+  const vw = liveVideo.videoWidth;
+  const vh = liveVideo.videoHeight;
+  if (!poses.length || !vw || !vh) return [];
+  try {
+    colorProbe.width = 160;
+    colorProbe.height = Math.max(1, Math.round((160 * vh) / vw));
+    const ctx = colorProbe.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(liveVideo, 0, 0, colorProbe.width, colorProbe.height);
+    const image = ctx.getImageData(0, 0, colorProbe.width, colorProbe.height);
+    return poses.map((lm) => sampleTorsoColor(image, lm));
+  } catch {
+    return []; // Pixels unreadable: track by position only
+  }
+}
+
+function resetLiveRoles() {
+  liveTracker.reset();
+  if (btnLiveSwap) btnLiveSwap.disabled = true;
+}
+
+btnLiveSwap?.addEventListener("click", () => {
+  if (!liveRows.length) return;
+  swapRoles(liveRows);
+  liveTracker.swap();
+  [liveBaseComL, liveBaseComF] = [liveBaseComF, liveBaseComL];
+  liveLastPoses = [liveLastPoses[1] ?? null, liveLastPoses[0] ?? null];
+  drawPoseOverlay(liveLastPoses);
+  redrawLiveCharts();
+  if (!liveRunning) {
+    renderFeedbackList(document.getElementById("live-feedback-list"), buildCoachingFeedback(liveRows));
+    liveAnalysisCorner.update(liveRows);
+  }
+  liveStatusText.textContent = "리더와 팔로워를 서로 바꿨습니다. 지금까지의 분석 수치에도 반영되었습니다.";
+});
 
 function angleDeg2D(a, v, b) {
   if (!a || !v || !b) return NaN;
@@ -1332,7 +1459,8 @@ function angleDeg2D(a, v, b) {
   return (Math.acos(cos) * 180) / Math.PI;
 }
 
-function extractMediaPipeBiomech(landmarks, baseComRef) {
+function extractMediaPipeBiomech(rawLandmarks, baseComRef, aspect) {
+  const landmarks = toIsotropic(rawLandmarks, aspect);
   const ls = landmarks[11];
   const rs = landmarks[12];
   const lh = landmarks[23];
@@ -1419,6 +1547,7 @@ function drawPoseOverlay(poses) {
 
   const comPts = [];
   poses.forEach((lm, idx) => {
+    if (!lm) return;
     const color = idx === 0 ? "#38bdf8" : "#fb7185";
     ctx.strokeStyle = color;
     ctx.lineWidth = Math.max(2.5, vw / 360);
@@ -1488,6 +1617,7 @@ function loadLiveVideoSource(url, label) {
   liveRows = [];
   liveBaseComL = null;
   liveBaseComF = null;
+  resetLiveRoles();
   liveVideo.srcObject = null;
   liveVideo.src = url;
   liveVideo.controls = true;
@@ -1683,6 +1813,7 @@ function loadLiveVideoFromUrl(rawUrl) {
     liveRows = [];
     liveBaseComL = null;
     liveBaseComF = null;
+    resetLiveRoles();
     liveVideo.srcObject = null;
     liveVideo.removeAttribute("src");
     liveVideo.load();
@@ -1736,6 +1867,7 @@ function loadLiveVideoFromUrl(rawUrl) {
   liveRows = [];
   liveBaseComL = null;
   liveBaseComF = null;
+  resetLiveRoles();
   liveVideo.srcObject = null;
   liveVideo.controls = true;
   liveVideo.src = res.url;
@@ -2111,6 +2243,7 @@ btnLiveStart.addEventListener("click", async () => {
     liveRows = [];
     liveBaseComL = null;
     liveBaseComF = null;
+    resetLiveRoles();
 
     const landmarker = await ensurePoseLandmarker();
     const isLiveStream = Boolean(liveVideo.srcObject);
@@ -2157,12 +2290,14 @@ btnLiveStart.addEventListener("click", async () => {
       if (shouldSample && liveVideo.readyState >= 2) {
         lastTimestampMs = nowMs;
         const result = landmarker.detectForVideo(liveVideo, performance.now());
-        // Sort poses left-to-right for consistent Leader / Follower slot assignment
-        const poses = (result.landmarks || []).slice().sort((a, b) => a[11].x - b[11].x);
+        const aspect = (liveVideo.videoWidth || 16) / (liveVideo.videoHeight || 9);
+        const detected = result.landmarks || [];
+        const poses = liveTracker.assign(detected, curTimeSec, aspect, torsoColors(detected));
+        liveLastPoses = poses;
         drawPoseOverlay(poses);
 
-        const bL = poses[0] ? extractMediaPipeBiomech(poses[0], liveBaseComL) : null;
-        const bF = poses[1] ? extractMediaPipeBiomech(poses[1], liveBaseComF) : null;
+        const bL = poses[0] ? extractMediaPipeBiomech(poses[0], liveBaseComL, aspect) : null;
+        const bF = poses[1] ? extractMediaPipeBiomech(poses[1], liveBaseComF, aspect) : null;
         if (bL && liveBaseComL === null) liveBaseComL = bL.comYNorm;
         if (bF && liveBaseComF === null) liveBaseComF = bF.comYNorm;
 
@@ -2198,6 +2333,7 @@ btnLiveStart.addEventListener("click", async () => {
           frame_stability_score: Number.isFinite(stab) ? Number(stab.toFixed(2)) : NaN,
         });
 
+        if (btnLiveSwap) btnLiveSwap.disabled = false;
         drawCompositeOverlayFrame(liveRows.length, curTimeSec, stab);
 
         liveFrameReadout.textContent = `분석 프레임: ${liveRows.length} (${curTimeSec.toFixed(2)}s)`;
@@ -2966,7 +3102,7 @@ function buildConsultationSheetContent(rows, segments, cues, styleLabel, danceKe
     </div>
     <div class="consult-section">
       <h4 class="consult-sec-title">Ⅱ. 4대 핵심 영역 정밀 진단표</h4>
-      <table class="consult-table">
+      <div class="table-scroll"><table class="consult-table">
         <thead>
           <tr>
             <th>평가 영역</th>
@@ -2987,7 +3123,7 @@ function buildConsultationSheetContent(rows, segments, cues, styleLabel, danceKe
             )
             .join("")}
         </tbody>
-      </table>
+      </table></div>
     </div>
   `;
 
@@ -3409,6 +3545,7 @@ window.addEventListener("resize", () => {
 
 // Initialize Auth UI, Demo Tab & Auth-Gated ?video=<URL> / ?csv=<URL> Deep Links
 updateAuthUI();
+migrateAuthStore().catch((err) => console.warn("PIN migration skipped:", err));
 loadDemoData();
 
 const initParams = new URLSearchParams(window.location.search);
