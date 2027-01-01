@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dancesport Biomechanics Analyzer — AI 댄스스포츠 생체역학 대시보드</title>
+  <title>RealDance AI — 감각으로 추던 춤, 데이터로 증명하다</title>
   <meta
     name="description"
-    content="YOLOv8-Pose + ByteTrack 6단계 댄스스포츠 생체역학 파이프라인 분석 결과 대시보드 및 브라우저 실시간 포즈 테스트 도구"
+    content="감각으로 추던 춤, 데이터로 증명하다. WDSF 심사 기준과 생체역학 수치를 결합한 RealDance AI 댄스스포츠 분석 대시보드"
   />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -25,9 +25,7 @@
   <header class="site-header">
     <div class="header-inner">
       <div id="btn-brand-home" class="brand-block is-home" role="button" tabindex="0" title="첫 메인화면으로 이동">
-        <span class="brand-title">Dancesport Lab</span>
-        <span class="brand-divider" aria-hidden="true">/</span>
-        <span class="brand-sub">동작 분석</span>
+        <img src="./realdance_ai_logo.png" alt="RealDance AI — AI Biomechanics &amp; WDSF Judging System" class="brand-logo-img" />
       </div>
       <nav class="nav-tabs" role="tablist" aria-label="분석 모드 전환">
         <button id="tab-btn-demo" class="nav-tab" role="tab" aria-selected="false" data-tab="demo">
@@ -54,17 +52,19 @@
   <!-- ================================================================ -->
   <!-- First Screen Only: Obsidian & Gold Ballroom Hero Showcase        -->
   <!-- ================================================================ -->
-  <section id="main-hero" class="hero-stage" aria-label="댄스스포츠 생체역학 분석 플랫폼 첫 화면">
+  <section id="main-hero" class="hero-stage" aria-label="RealDance AI 댄스스포츠 생체역학 분석 플랫폼 첫 화면">
     <div class="hero-inner">
       <div class="hero-grid">
         <div class="hero-copy">
-          <p class="hero-kicker">DANCESPORT BIOMECHANICS · WDSF AJS SUITE</p>
+          <div class="hero-logo-wrap">
+            <img src="./realdance_ai_logo.png" alt="RealDance AI" class="hero-logo-img" />
+          </div>
           <h1 class="hero-headline">
-            움직임의 미학을<br />정밀한 생체역학 데이터로.
+            감각으로 추던 춤,<br />데이터로 증명하다.
           </h1>
           <p class="hero-lead">
-            YOLOv8-Pose · ByteTrack 6단계 포즈 복원 파이프라인과 WDSF AJS 심사 기준을 결합했습니다.
-            어깨 수평, Rise &amp; Fall, 하체 드라이브, 커플 동기화부터 전문 심판위원 음성 해설까지 한 화면에서 검증하세요.
+            WDSF 심사 기준과 생체역학 수치를 결합한 분석 도구의 객관성과 신뢰감을 직관적으로 전달합니다.
+            어깨 수평, Rise &amp; Fall, 하체 드라이브, 커플 동기화부터 전문 심판위원 상담해설지·음성 나레이션까지 한 화면에서 검증하세요.
           </p>
           <div class="hero-actions">
             <button id="btn-hero-demo" class="btn-hero-primary" type="button">샘플 분석 대시보드 보기</button>
@@ -1015,7 +1015,7 @@
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <span class="footer-title">Dancesport Lab — 댄스스포츠 생체역학 분석 도구</span>
+      <span class="footer-title">RealDance AI — 감각으로 추던 춤, 데이터로 증명하다.</span>
       <span class="footer-cmd">CLI: <code>python dancesport_pipeline.py --video waltz_sample.mp4 --out analysis_output</code></span>
     </div>
   </footer>

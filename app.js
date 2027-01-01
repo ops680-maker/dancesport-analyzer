@@ -3007,7 +3007,7 @@ function buildConsultationSheetContent(rows, segments, cues, styleLabel, danceKe
     </div>
     <div class="consult-sign-row">
       <span>발행일: ${escapeHtmlAuth(todayStr)} · 기준: WDSF AJS 생체역학 계측 데이터</span>
-      <span class="consult-sign-stamp">담당 심판위원 / Dancesport Lab 분석실 (인)</span>
+      <span class="consult-sign-stamp">담당 심판위원 / RealDance AI 생체역학 분석실 (인)</span>
     </div>
   `;
 

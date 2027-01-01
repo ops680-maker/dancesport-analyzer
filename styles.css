@@ -73,20 +73,28 @@ body {
 
 .brand-block {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   cursor: pointer;
-  padding: 16px 0 14px;
+  padding: 9px 0 7px;
   border-bottom: 2px solid transparent;
   transition: border-color 0.15s ease, opacity 0.15s ease;
 }
 
 .brand-block:hover {
-  opacity: 0.8;
+  opacity: 0.88;
 }
 
 .brand-block.is-home {
   border-bottom-color: var(--ink-primary);
+}
+
+.brand-logo-img {
+  height: 36px;
+  width: auto;
+  display: block;
+  border-radius: 6px;
+  object-fit: contain;
 }
 
 .brand-title {
@@ -146,7 +154,7 @@ body {
 .hero-stage {
   background:
     radial-gradient(ellipse 68% 80% at 76% 24%, rgba(198, 161, 91, 0.16), transparent 64%),
-    linear-gradient(180deg, #12151d 0%, #171b26 100%);
+    linear-gradient(180deg, #101624 0%, #161b27 100%);
   color: #f4f1ea;
   border-bottom: 1px solid rgba(198, 161, 91, 0.24);
 }
@@ -164,13 +172,17 @@ body {
   align-items: center;
 }
 
-.hero-kicker {
-  margin: 0 0 14px;
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  letter-spacing: 0.16em;
-  color: var(--gold);
-  font-weight: 600;
+.hero-logo-wrap {
+  margin: 0 0 18px;
+}
+
+.hero-logo-img {
+  height: 54px;
+  max-width: 100%;
+  width: auto;
+  display: block;
+  border-radius: 8px;
+  object-fit: contain;
 }
 
 .hero-headline {
