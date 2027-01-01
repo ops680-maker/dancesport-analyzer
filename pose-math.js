@@ -42,11 +42,12 @@ export class DancerTracker {
 
   reset() {
     this.slots = [null, null];
+    this.lockedSlots = [false, false];
   }
 
   /**
    * Seeds a manual click-to-track anchor point (normalized 0..1 video coords)
-   * so the tracker locks onto the chosen dancer and ignores background judges/people.
+   * so the tracker locks ONLY onto the chosen dancer(s) and ignores other couples/spectators.
    */
   seedAnchor(slotIndex, normX, normY, aspect, t = 0) {
     if (slotIndex !== 0 && slotIndex !== 1) return;
@@ -59,48 +60,114 @@ export class DancerTracker {
       t,
       manual: true,
     };
+    this.lockedSlots[slotIndex] = true;
   }
 
   swap() {
     this.slots.reverse();
+    this.lockedSlots.reverse();
+  }
+
+  _predictedCenter(slot, t) {
+    const gap = Math.max(0, t - slot.t);
+    const lead = Math.min(gap, 0.12);
+    return {
+      x: slot.center.x + slot.vel.x * lead,
+      y: slot.center.y + slot.vel.y * lead,
+    };
+  }
+
+  _withinGate(slot, obs, t) {
+    const gap = Math.max(0, t - slot.t);
+    const refTorso = Math.max(slot.torso, obs.torso, 0.12);
+    const maxTorsoRatio = slot.manual ? 2.4 : Math.min(3.8, 2.2 + gap * 1.4);
+    return dist(this._predictedCenter(slot, t), obs.center) <= refTorso * maxTorsoRatio;
   }
 
   cost(slot, obs, t) {
     const gap = Math.max(0, t - slot.t);
-    const lead = Math.min(gap, 0.1);
-    const predicted = {
-      x: slot.center.x + slot.vel.x * lead,
-      y: slot.center.y + slot.vel.y * lead,
-    };
-    // The longer a dancer was hidden, the less their last position tells us.
-    const trust = slot.manual ? 1.5 : 1 / (1 + 2 * gap);
+    const predicted = this._predictedCenter(slot, t);
+    const trust = slot.manual ? 1.8 : 1 / (1 + 2 * gap);
     const position =
       Math.min(MAX_POSITION_COST, dist(predicted, obs.center) / Math.max(slot.torso, obs.torso)) * trust;
     return position + (colorDistance(slot.color, obs.color) ?? 0) * COLOR_WEIGHT;
   }
 
   /**
-   * @param poses  MediaPipe landmark arrays (any order, up to 4 people)
+   * @param poses  MediaPipe landmark arrays (any order, up to 6 people)
    * @param t      time in seconds
    * @param aspect frame width / height
    * @param colors optional costume color [r,g,b] (or null) per pose
    * @returns [leaderPose|null, followerPose|null]
    */
   assign(poses, t, aspect, colors = []) {
-    const seen = poses.slice(0, 4).map((pose, i) => ({
+    const seen = poses.slice(0, 6).map((pose, i) => ({
       pose,
       ...describePose(pose, aspect, colors[i] ?? null),
     }));
     if (!seen.length) return [null, null];
 
     const [s0, s1] = this.slots;
+    const [lock0, lock1] = this.lockedSlots;
+    const anyLocked = lock0 || lock1;
     let order = [null, null]; // order[slot] = observation or null
 
-    if (!s0 && !s1) {
+    if (anyLocked) {
+      // Strict locked-target mode: ONLY track manually designated slot(s) within spatial gate.
+      // Never auto-assign unlocked slots to other couples or spectators.
+      if (lock0 && !lock1) {
+        let best = null;
+        let bestCost = Infinity;
+        for (const obs of seen) {
+          if (!this._withinGate(s0, obs, t)) continue;
+          const c = this.cost(s0, obs, t);
+          if (c < bestCost) {
+            bestCost = c;
+            best = obs;
+          }
+        }
+        order = [best, null];
+      } else if (lock1 && !lock0) {
+        let best = null;
+        let bestCost = Infinity;
+        for (const obs of seen) {
+          if (!this._withinGate(s1, obs, t)) continue;
+          const c = this.cost(s1, obs, t);
+          if (c < bestCost) {
+            bestCost = c;
+            best = obs;
+          }
+        }
+        order = [null, best];
+      } else {
+        // Both Leader and Follower are manually locked: find best gated pair (or single match if one is occluded)
+        const cand0 = seen.filter((obs) => this._withinGate(s0, obs, t));
+        const cand1 = seen.filter((obs) => this._withinGate(s1, obs, t));
+        let bestCost = Infinity;
+        let bestPair = [null, null];
+        for (const a of cand0) {
+          for (const b of cand1) {
+            if (a === b) continue;
+            const total = this.cost(s0, a, t) + this.cost(s1, b, t);
+            if (total < bestCost) {
+              bestCost = total;
+              bestPair = [a, b];
+            }
+          }
+        }
+        if (!bestPair[0] && !bestPair[1]) {
+          if (cand0.length) {
+            bestPair[0] = cand0.reduce((p, q) => (this.cost(s0, p, t) <= this.cost(s0, q, t) ? p : q));
+          } else if (cand1.length) {
+            bestPair[1] = cand1.reduce((p, q) => (this.cost(s1, p, t) <= this.cost(s1, q, t) ? p : q));
+          }
+        }
+        order = bestPair;
+      }
+    } else if (!s0 && !s1) {
       if (seen.length === 1) {
         order = [seen[0], null];
       } else {
-        // Pick the 2 most central poses if more than 2 people are detected
         const frameMidX = (Number.isFinite(aspect) && aspect > 0 ? aspect : 1) * 0.5;
         const ranked = [...seen].sort(
           (p1, p2) => Math.abs(p1.center.x - frameMidX) - Math.abs(p2.center.x - frameMidX)
@@ -118,7 +185,6 @@ export class DancerTracker {
         order = [a, null];
       }
     } else {
-      // Evaluate all distinct pairs (i, j) across up to 4 detected poses
       let bestCost = Infinity;
       let bestPair = [seen[0], seen[1]];
       for (let i = 0; i < seen.length; i++) {
@@ -146,8 +212,8 @@ export class DancerTracker {
   }
 
   updated(prev, obs, t, apart) {
-    if (!prev) {
-      return { center: obs.center, torso: obs.torso, vel: { x: 0, y: 0 }, color: obs.color, t };
+    if (!prev || prev.manual) {
+      return { center: obs.center, torso: obs.torso, vel: { x: 0, y: 0 }, color: obs.color, t, manual: false };
     }
     const dt = t - prev.t;
     const fresh = dt > 0 && dt < 0.25;

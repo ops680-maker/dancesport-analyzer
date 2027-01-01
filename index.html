@@ -611,25 +611,37 @@
 
           <div id="live-timeline-box" class="live-timeline-box">
             <div class="timeline-head">
-              <span class="timeline-label">구간 분석 타임라인</span>
+              <span class="timeline-label">구간 분석 타임라인 (A~B)</span>
               <span id="live-range-readout" class="time-readout">전체 00:00.0 ~ 00:00.0 (0.0초)</span>
               <div class="btn-group">
-                <button id="btn-mark-start" class="btn" type="button" disabled>시작점(A)</button>
-                <button id="btn-mark-end" class="btn" type="button" disabled>종료점(B)</button>
+                <button id="btn-mark-start" class="btn" type="button" disabled title="현재 재생 위치를 시작점(A)으로 지정">현재 → A</button>
+                <button id="btn-mark-end" class="btn" type="button" disabled title="현재 재생 위치를 종료점(B)으로 지정">현재 → B</button>
                 <button id="btn-range-reset" class="btn" type="button" disabled>전체 구간</button>
+                <button id="btn-analyze-range" class="btn btn-primary" type="button" disabled>▶ A~B 구간만 분석</button>
               </div>
             </div>
             <div id="live-timeline-track" class="timeline-track" role="slider" aria-label="영상 타임라인 탐색" tabindex="0">
               <div id="live-timeline-selection" class="timeline-selection"></div>
               <div id="live-timeline-playhead" class="timeline-playhead"></div>
             </div>
+            <div class="timeline-time-inputs">
+              <label class="timeline-time-field">
+                <span>시작(A)</span>
+                <input id="live-time-start-input" class="field-input" type="text" value="00:00.0" placeholder="00:00.0 또는 초" aria-label="시작 시간(A)" disabled />
+              </label>
+              <label class="timeline-time-field">
+                <span>종료(B)</span>
+                <input id="live-time-end-input" class="field-input" type="text" value="00:00.0" placeholder="00:15.0 또는 초" aria-label="종료 시간(B)" disabled />
+              </label>
+              <button id="btn-apply-range" class="btn" type="button" disabled>시간 적용</button>
+            </div>
             <div class="timeline-sliders">
               <label class="timeline-slider-field">
-                <span>시작(A)</span>
+                <span>A 위치</span>
                 <input id="live-range-start" type="range" min="0" max="1000" value="0" disabled />
               </label>
               <label class="timeline-slider-field">
-                <span>종료(B)</span>
+                <span>B 위치</span>
                 <input id="live-range-end" type="range" min="0" max="1000" value="1000" disabled />
               </label>
             </div>

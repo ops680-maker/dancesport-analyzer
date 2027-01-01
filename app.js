@@ -1847,6 +1847,25 @@ function drawPoseOverlay(poses = []) {
   }
 }
 
+const liveTimeStartInput = document.getElementById("live-time-start-input");
+const liveTimeEndInput = document.getElementById("live-time-end-input");
+const btnApplyRange = document.getElementById("btn-apply-range");
+const btnAnalyzeRange = document.getElementById("btn-analyze-range");
+
+function parseTimeInput(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return NaN;
+  if (s.includes(":")) {
+    const parts = s.split(":").map((p) => Number(p.trim()));
+    if (parts.some((n) => !Number.isFinite(n) || n < 0)) return NaN;
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    return NaN;
+  }
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 ? n : NaN;
+}
+
 function updateTargetHintUI() {
   const span = liveTargetHint?.querySelector("span:first-child");
   if (!span) return;
@@ -1854,14 +1873,15 @@ function updateTargetHintUI() {
     span.innerHTML = "🎯 <strong>리더(청색)</strong> 선수의 몸통을 영상 위에서 클릭하세요.";
   } else if (livePickSlot === 1) {
     span.innerHTML = "🎯 <strong>팔로워(적색)</strong> 선수의 몸통을 영상 위에서 클릭하세요.";
-  } else if (liveAnchors[0] || liveAnchors[1]) {
-    const parts = [];
-    if (liveAnchors[0]) parts.push(`리더(${Math.round(liveAnchors[0].x * 100)}%, ${Math.round(liveAnchors[0].y * 100)}%)`);
-    if (liveAnchors[1]) parts.push(`팔로워(${Math.round(liveAnchors[1].x * 100)}%, ${Math.round(liveAnchors[1].y * 100)}%)`);
-    span.innerHTML = `추적점 지정됨: <strong>${parts.join(" · ")}</strong> — 분석 시작 시 해당 선수를 우선 추적합니다.`;
+  } else if (liveAnchors[0] && liveAnchors[1]) {
+    span.innerHTML = `<strong>지정한 리더·팔로워 커플만 단독 추적</strong> (다른 커플·관중 무시) — 분석을 시작하면 지정된 두 선수만 따라갑니다.`;
+  } else if (liveAnchors[0]) {
+    span.innerHTML = `<strong>지정한 리더만 단독 추적</strong> (다른 커플·관중 무시) — 팔로워도 함께 보려면 🎯 팔로워 추적점을 추가 지정하세요.`;
+  } else if (liveAnchors[1]) {
+    span.innerHTML = `<strong>지정한 팔로워만 단독 추적</strong> (다른 커플·관중 무시) — 리더도 함께 보려면 🎯 리더 추적점을 추가 지정하세요.`;
   } else {
     span.innerHTML =
-      "추적점 미지정 (자동 추적) — 배경 인물이 많으면 위 <strong>🎯 리더/팔로워 추적점</strong>을 누른 뒤 영상 속 선수를 클릭하세요.";
+      "추적점 미지정 (자동 추적) — 다른 커플·관중이 있다면 위 <strong>🎯 리더/팔로워 추적점</strong>을 눌러 원하는 선수만 지정하세요.";
   }
   btnPickLeader?.classList.toggle("active", livePickSlot === 0);
   btnPickLeader?.classList.toggle("btn-toggle", livePickSlot === 0);
@@ -1920,7 +1940,17 @@ liveCanvas?.addEventListener("click", (ev) => {
 function updateLiveTimelineUI() {
   const dur = Number.isFinite(liveVideo.duration) && liveVideo.duration > 0 ? liveVideo.duration : 0;
   const enabled = dur > 0 && !liveVideo.srcObject;
-  [liveRangeStartInput, liveRangeEndInput, btnMarkStart, btnMarkEnd, btnRangeReset].forEach((el) => {
+  [
+    liveRangeStartInput,
+    liveRangeEndInput,
+    liveTimeStartInput,
+    liveTimeEndInput,
+    btnApplyRange,
+    btnMarkStart,
+    btnMarkEnd,
+    btnRangeReset,
+    btnAnalyzeRange,
+  ].forEach((el) => {
     if (el) el.disabled = !enabled;
   });
   if (!enabled) {
@@ -1944,12 +1974,50 @@ function updateLiveTimelineUI() {
   if (liveTimelinePlayhead) liveTimelinePlayhead.style.left = `${playPct.toFixed(2)}%`;
   if (liveRangeStartInput) liveRangeStartInput.value = String(Math.round((liveRangeStartSec / dur) * 1000));
   if (liveRangeEndInput) liveRangeEndInput.value = String(Math.round((liveRangeEndSec / dur) * 1000));
+  if (liveTimeStartInput && document.activeElement !== liveTimeStartInput) {
+    liveTimeStartInput.value = formatMmSs(liveRangeStartSec);
+  }
+  if (liveTimeEndInput && document.activeElement !== liveTimeEndInput) {
+    liveTimeEndInput.value = formatMmSs(liveRangeEndSec);
+  }
   const isFull = liveRangeStartSec <= 0.1 && liveRangeEndSec >= dur - 0.1;
   const segLen = Math.max(0, liveRangeEndSec - liveRangeStartSec);
   if (liveRangeReadout) {
     liveRangeReadout.textContent = `${isFull ? "전체" : "선택 구간"} ${formatMmSs(liveRangeStartSec)} ~ ${formatMmSs(liveRangeEndSec)} (${segLen.toFixed(1)}초)`;
   }
 }
+
+function applyTypedRange(seekToStart = true) {
+  const dur = Number.isFinite(liveVideo.duration) && liveVideo.duration > 0 ? liveVideo.duration : 0;
+  if (!dur) return;
+  const parsedA = parseTimeInput(liveTimeStartInput?.value);
+  const parsedB = parseTimeInput(liveTimeEndInput?.value);
+  if (Number.isFinite(parsedA)) {
+    liveRangeStartSec = Math.max(0, Math.min(parsedA, dur - 0.3));
+  }
+  if (Number.isFinite(parsedB)) {
+    liveRangeEndSec = Math.max(liveRangeStartSec + 0.3, Math.min(parsedB, dur));
+  }
+  if (seekToStart) {
+    liveVideo.currentTime = liveRangeStartSec;
+  }
+  updateLiveTimelineUI();
+}
+
+btnApplyRange?.addEventListener("click", () => applyTypedRange(true));
+[liveTimeStartInput, liveTimeEndInput].forEach((inp) => {
+  inp?.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      applyTypedRange(true);
+    }
+  });
+});
+
+btnAnalyzeRange?.addEventListener("click", () => {
+  applyTypedRange(false);
+  if (!btnLiveStart.disabled) btnLiveStart.click();
+});
 
 liveVideo.addEventListener("loadedmetadata", () => {
   if (Number.isFinite(liveVideo.duration) && liveVideo.duration > 0) {
@@ -2030,7 +2098,7 @@ async function ensurePoseLandmarker() {
       delegate: "GPU",
     },
     runningMode: "VIDEO",
-    numPoses: 4,
+    numPoses: 6,
     minPoseDetectionConfidence: 0.45,
     minPosePresenceConfidence: 0.45,
     minTrackingConfidence: 0.45,
