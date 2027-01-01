@@ -828,12 +828,14 @@ select:focus-visible {
 
 .timeline-track {
   position: relative;
-  height: 22px;
+  height: 30px;
   border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   border: 1px solid var(--border-strong);
   cursor: pointer;
-  overflow: hidden;
+  overflow: visible;
+  user-select: none;
+  touch-action: none;
 }
 
 .timeline-selection {
@@ -842,30 +844,58 @@ select:focus-visible {
   bottom: 0;
   left: 0%;
   width: 100%;
-  background: rgba(11, 99, 150, 0.22);
+  background: rgba(11, 99, 150, 0.2);
   border-left: 2px solid var(--leader);
   border-right: 2px solid var(--follower);
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  cursor: grab;
 }
 
-.timeline-pin {
+.timeline-selection.dragging {
+  cursor: grabbing;
+  background: rgba(11, 99, 150, 0.3);
+}
+
+.timeline-handle {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 24px;
+  transform: translateX(-50%);
+  appearance: none;
+  border: 2px solid #ffffff;
+  border-radius: var(--radius-sm);
   font-family: var(--font-mono);
-  font-size: 0.65rem;
+  font-size: 0.74rem;
   font-weight: 700;
-  line-height: 1;
-  padding: 2px 4px;
   color: #ffffff;
-  border-radius: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 3;
+  padding: 0;
+  transition: transform 0.1s ease;
 }
 
-.timeline-pin-a {
+.timeline-handle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.timeline-handle:hover:not(:disabled),
+.timeline-handle.dragging {
+  transform: translateX(-50%) scale(1.08);
+  z-index: 4;
+}
+
+.timeline-handle-a {
+  left: 0%;
   background: var(--leader);
 }
 
-.timeline-pin-b {
+.timeline-handle-b {
+  left: 100%;
   background: var(--follower);
 }
 
@@ -877,6 +907,7 @@ select:focus-visible {
   width: 2px;
   background: var(--gold);
   pointer-events: none;
+  z-index: 2;
 }
 
 .timeline-time-inputs {

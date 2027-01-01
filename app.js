@@ -1937,6 +1937,9 @@ liveCanvas?.addEventListener("click", (ev) => {
   drawPoseOverlay(liveRunning ? liveLastPoses : []);
 });
 
+const timelineHandleA = document.getElementById("timeline-handle-a");
+const timelineHandleB = document.getElementById("timeline-handle-b");
+
 function updateLiveTimelineUI() {
   const dur = Number.isFinite(liveVideo.duration) && liveVideo.duration > 0 ? liveVideo.duration : 0;
   const enabled = dur > 0 && !liveVideo.srcObject;
@@ -1950,6 +1953,8 @@ function updateLiveTimelineUI() {
     btnMarkEnd,
     btnRangeReset,
     btnAnalyzeRange,
+    timelineHandleA,
+    timelineHandleB,
   ].forEach((el) => {
     if (el) el.disabled = !enabled;
   });
@@ -1959,6 +1964,8 @@ function updateLiveTimelineUI() {
       liveTimelineSelection.style.left = "0%";
       liveTimelineSelection.style.width = "100%";
     }
+    if (timelineHandleA) timelineHandleA.style.left = "0%";
+    if (timelineHandleB) timelineHandleB.style.left = "100%";
     if (liveTimelinePlayhead) liveTimelinePlayhead.style.left = "0%";
     return;
   }
@@ -1971,6 +1978,8 @@ function updateLiveTimelineUI() {
     liveTimelineSelection.style.left = `${startPct.toFixed(2)}%`;
     liveTimelineSelection.style.width = `${Math.max(0.5, endPct - startPct).toFixed(2)}%`;
   }
+  if (timelineHandleA) timelineHandleA.style.left = `${startPct.toFixed(2)}%`;
+  if (timelineHandleB) timelineHandleB.style.left = `${endPct.toFixed(2)}%`;
   if (liveTimelinePlayhead) liveTimelinePlayhead.style.left = `${playPct.toFixed(2)}%`;
   if (liveRangeStartInput) liveRangeStartInput.value = String(Math.round((liveRangeStartSec / dur) * 1000));
   if (liveRangeEndInput) liveRangeEndInput.value = String(Math.round((liveRangeEndSec / dur) * 1000));
@@ -1986,6 +1995,79 @@ function updateLiveTimelineUI() {
     liveRangeReadout.textContent = `${isFull ? "전체" : "선택 구간"} ${formatMmSs(liveRangeStartSec)} ~ ${formatMmSs(liveRangeEndSec)} (${segLen.toFixed(1)}초)`;
   }
 }
+
+let timelineDragMode = null; // "a" | "b" | "range" | null
+let timelineDragOriginX = 0;
+let timelineDragInitStart = 0;
+let timelineDragInitEnd = 0;
+
+function trackClientXToSec(clientX) {
+  const dur = Number.isFinite(liveVideo.duration) && liveVideo.duration > 0 ? liveVideo.duration : 0;
+  if (!dur || !liveTimelineTrack) return 0;
+  const rect = liveTimelineTrack.getBoundingClientRect();
+  const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+  return frac * dur;
+}
+
+function startTimelineDrag(mode, ev, captureEl) {
+  const dur = Number.isFinite(liveVideo.duration) && liveVideo.duration > 0 ? liveVideo.duration : 0;
+  if (!dur || liveVideo.srcObject) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  timelineDragMode = mode;
+  timelineDragOriginX = ev.clientX;
+  timelineDragInitStart = liveRangeStartSec;
+  timelineDragInitEnd = liveRangeEndSec || dur;
+  captureEl.classList.add("dragging");
+  try {
+    captureEl.setPointerCapture(ev.pointerId);
+  } catch {}
+}
+
+function moveTimelineDrag(ev) {
+  if (!timelineDragMode) return;
+  const dur = Number.isFinite(liveVideo.duration) && liveVideo.duration > 0 ? liveVideo.duration : 0;
+  if (!dur || !liveTimelineTrack) return;
+  if (timelineDragMode === "a") {
+    const sec = trackClientXToSec(ev.clientX);
+    liveRangeStartSec = Math.max(0, Math.min(sec, Math.max(0, liveRangeEndSec - 0.3)));
+    liveVideo.currentTime = liveRangeStartSec;
+  } else if (timelineDragMode === "b") {
+    const sec = trackClientXToSec(ev.clientX);
+    liveRangeEndSec = Math.min(dur, Math.max(sec, Math.min(dur, liveRangeStartSec + 0.3)));
+    liveVideo.currentTime = liveRangeEndSec;
+  } else if (timelineDragMode === "range") {
+    const rect = liveTimelineTrack.getBoundingClientRect();
+    const deltaSec = ((ev.clientX - timelineDragOriginX) / Math.max(1, rect.width)) * dur;
+    const span = timelineDragInitEnd - timelineDragInitStart;
+    const nextStart = Math.max(0, Math.min(dur - span, timelineDragInitStart + deltaSec));
+    liveRangeStartSec = nextStart;
+    liveRangeEndSec = nextStart + span;
+    liveVideo.currentTime = liveRangeStartSec;
+  }
+  updateLiveTimelineUI();
+}
+
+function endTimelineDrag(ev, captureEl) {
+  if (!timelineDragMode) return;
+  timelineDragMode = null;
+  captureEl.classList.remove("dragging");
+  try {
+    captureEl.releasePointerCapture(ev.pointerId);
+  } catch {}
+}
+
+[
+  [timelineHandleA, "a"],
+  [timelineHandleB, "b"],
+  [liveTimelineSelection, "range"],
+].forEach(([el, mode]) => {
+  if (!el) return;
+  el.addEventListener("pointerdown", (ev) => startTimelineDrag(mode, ev, el));
+  el.addEventListener("pointermove", moveTimelineDrag);
+  el.addEventListener("pointerup", (ev) => endTimelineDrag(ev, el));
+  el.addEventListener("pointercancel", (ev) => endTimelineDrag(ev, el));
+});
 
 function applyTypedRange(seekToStart = true) {
   const dur = Number.isFinite(liveVideo.duration) && liveVideo.duration > 0 ? liveVideo.duration : 0;
@@ -2048,11 +2130,10 @@ liveVideo.addEventListener("timeupdate", () => {
 });
 
 liveTimelineTrack?.addEventListener("click", (ev) => {
+  if (ev.target === timelineHandleA || ev.target === timelineHandleB || ev.target === liveTimelineSelection) return;
   const dur = Number.isFinite(liveVideo.duration) && liveVideo.duration > 0 ? liveVideo.duration : 0;
   if (!dur || liveVideo.srcObject) return;
-  const rect = liveTimelineTrack.getBoundingClientRect();
-  const frac = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
-  liveVideo.currentTime = frac * dur;
+  liveVideo.currentTime = trackClientXToSec(ev.clientX);
   updateLiveTimelineUI();
 });
 
