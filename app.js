@@ -3076,9 +3076,6 @@ btnLiveUseSample.addEventListener("click", () => {
 btnLiveStart.addEventListener("click", async () => {
   try {
     if (camStream) stopCamera(true);
-    livePickSlot = null;
-    livePickZone = null;
-    updateTargetHintUI();
     btnLiveStart.disabled = true;
     btnLiveStop.disabled = false;
     btnLiveExportCsv.disabled = true;
