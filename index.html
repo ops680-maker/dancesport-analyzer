@@ -25,24 +25,22 @@
   <header class="site-header">
     <div class="header-inner">
       <div id="btn-brand-home" class="brand-block" role="button" tabindex="0" title="첫 화면(홈)으로 이동">
-        <span class="brand-mark" aria-hidden="true">DA</span>
-        <div class="brand-text">
-          <span class="brand-title">Dancesport Analyzer</span>
-          <span class="brand-sub">Biomechanics &amp; WDSF AJS</span>
-        </div>
+        <span class="brand-title">Dancesport Lab</span>
+        <span class="brand-divider" aria-hidden="true">/</span>
+        <span class="brand-sub">동작 분석</span>
       </div>
       <nav class="nav-tabs" role="tablist" aria-label="분석 모드 전환">
         <button id="tab-btn-home" class="nav-tab active" role="tab" aria-selected="true" data-tab="home">
           홈
         </button>
         <button id="tab-btn-demo" class="nav-tab" role="tab" aria-selected="false" data-tab="demo">
-          샘플 분석 대시보드
+          샘플 분석
         </button>
         <button id="tab-btn-live" class="nav-tab locked" role="tab" aria-selected="false" data-tab="live">
-          🔒 내 영상 AI 분석 · 해설
+          🔒 내 영상 분석
         </button>
         <button id="tab-btn-csv" class="nav-tab locked" role="tab" aria-selected="false" data-tab="csv">
-          🔒 로컬 CSV 리포트 뷰어
+          🔒 CSV 뷰어
         </button>
         <button id="tab-btn-admin" class="nav-tab hidden" role="tab" aria-selected="false" data-tab="admin">
           정관리자 관리<span id="admin-pending-badge" class="pending-pill hidden">0</span>
@@ -57,89 +55,68 @@
   </header>
 
   <!-- ================================================================ -->
-  <!-- Editorial Main Hero Showcase                                     -->
+  <!-- First Screen Only: Clean Editorial Studio Frontpage              -->
   <!-- ================================================================ -->
-  <section id="main-hero" class="hero-stage" aria-label="댄스스포츠 생체역학 분석 플랫폼 소개">
-    <div class="hero-inner">
-      <div class="hero-grid">
-        <div class="hero-copy">
-          <p class="hero-kicker">DANCESPORT BIOMECHANICS · WDSF AJS SUITE</p>
-          <h1 class="hero-headline">
-            움직임의 미학을<br />정밀한 생체역학 데이터로.
-          </h1>
-          <p class="hero-lead">
-            YOLOv8-Pose · ByteTrack 6단계 포즈 복원 파이프라인과 WDSF AJS 심사 기준을 결합했습니다.
-            어깨 수평, Rise &amp; Fall, 하체 드라이브, 커플 동기화부터 전문 심판위원 음성 해설까지 한 화면에서 검증하세요.
+  <section id="main-hero" class="home-spread" aria-label="댄스스포츠 동작 분석 스튜디오 첫 화면">
+    <div class="home-inner">
+      <div class="home-grid">
+        <div class="home-copy">
+          <h1 class="home-title">댄스스포츠 동작 분석 스튜디오</h1>
+          <p class="home-desc">
+            커플의 어깨 수평, Rise &amp; Fall, 하체 굴곡, 중심 거리를 프레임 단위로 계측하고
+            WDSF 심사 기준에 맞춘 채점표와 심판위원 동작 해설을 제공합니다.
           </p>
-          <div class="hero-actions">
-            <button id="btn-hero-demo" class="btn-hero-primary" type="button">샘플 분석 대시보드 보기</button>
-            <button id="btn-hero-live" class="btn-hero-ghost" type="button">내 영상 AI 분석 · 해설 시작</button>
+
+          <div class="home-actions">
+            <button id="btn-hero-demo" class="btn btn-primary btn-lg" type="button">샘플 분석 보기</button>
+            <button id="btn-hero-live" class="btn btn-lg" type="button">내 영상 분석 시작</button>
           </div>
-          <div class="hero-metrics">
-            <div class="hero-metric">
-              <span class="hero-metric-val">6-Stage</span>
-              <span class="hero-metric-label">추적 · 칼만 복원 · PDF</span>
+
+          <dl class="home-specs">
+            <div class="home-spec-row">
+              <dt>지원 종목</dt>
+              <dd>왈츠 · 탱고 · 룸바 · 차차차 (WDSF AJS)</dd>
             </div>
-            <div class="hero-metric">
-              <span class="hero-metric-val">WDSF AJS</span>
-              <span class="hero-metric-label">TQ · MM · PS · CP 채점</span>
+            <div class="home-spec-row">
+              <dt>분석 기능</dt>
+              <dd>포즈 추적 · 생체역학 그래프 · 코칭 리포트 · 심판 음성 해설</dd>
             </div>
-            <div class="hero-metric">
-              <span class="hero-metric-val">Live TTS</span>
-              <span class="hero-metric-label">심판위원 동작 해설 · 녹화</span>
+            <div class="home-spec-row">
+              <dt>입력 방식</dt>
+              <dd>영상 파일(.mp4) · 유튜브 링크 · 카메라 직접 녹화 · CSV</dd>
             </div>
-          </div>
+          </dl>
         </div>
 
-        <figure class="hero-visual">
+        <figure class="home-photo">
           <img
             src="./hero_ballroom.jpg"
             alt="그랜드 볼룸에서 클래식 왈츠 클로즈 홀드 동작을 펼치는 댄스스포츠 커플"
             loading="eager"
           />
-          <figcaption class="hero-caption">
-            <span class="hero-caption-title">STANDARD WALTZ · CLOSED HOLD</span>
-            <span class="hero-caption-meta">FRAME · RISE &amp; FALL · ALIGNMENT</span>
+          <figcaption class="home-photo-caption">
+            <span>Standard Waltz — Closed Hold Frame &amp; Rise Study</span>
+            <span>90 Frames · 30 fps</span>
           </figcaption>
         </figure>
       </div>
 
-      <div class="hero-pillars">
-        <div class="hero-pillar">
-          <span class="pillar-num">01</span>
-          <div>
-            <h3>6단계 생체역학 복원</h3>
-            <p>YOLOv8-Pose · ByteTrack · 의상 Re-ID에 뼈 길이 제약·스플라인·2D 칼만 필터를 적용합니다.</p>
-          </div>
-        </div>
-        <div class="hero-pillar">
-          <span class="pillar-num">02</span>
-          <div>
-            <h3>WDSF AJS 채점 &amp; 심층 코칭</h3>
-            <p>왈츠·탱고·룸바·차차차 종목별 임계값 환산, 9개 항목 맞춤형 코칭, A4 PDF 리포트를 생성합니다.</p>
-          </div>
-        </div>
-        <div class="hero-pillar">
-          <span class="pillar-num">03</span>
-          <div>
-            <h3>심판위원 동작 해설 · 유튜브 연동</h3>
-            <p>4구간 핵심 동작 분석과 한국어 음성 나레이션, 유튜브·웹캠 실시간 스켈레톤 분석을 지원합니다.</p>
-          </div>
-        </div>
-      </div>
-
-      <div class="pipeline-ribbon" aria-label="6단계 자동화 분석 파이프라인">
-        <span class="pipeline-step"><b>01</b> YOLOv8-Pose · Re-ID</span>
-        <span class="pipeline-arrow" aria-hidden="true">→</span>
-        <span class="pipeline-step"><b>02</b> 스플라인 · 2D 칼만 복원</span>
-        <span class="pipeline-arrow" aria-hidden="true">→</span>
-        <span class="pipeline-step"><b>03</b> 생체역학 지표 계산</span>
-        <span class="pipeline-arrow" aria-hidden="true">→</span>
-        <span class="pipeline-step"><b>04</b> 스켈레톤 대시보드</span>
-        <span class="pipeline-arrow" aria-hidden="true">→</span>
-        <span class="pipeline-step"><b>05</b> 오디오 · 심판 나레이션</span>
-        <span class="pipeline-arrow" aria-hidden="true">→</span>
-        <span class="pipeline-step"><b>06</b> A4 PDF · WDSF 채점표</span>
+      <div class="home-index" aria-label="바로가기 메뉴">
+        <button id="btn-index-demo" class="home-index-item" type="button">
+          <span class="home-index-name">샘플 분석 대시보드</span>
+          <span class="home-index-desc">왈츠 6단계 분석 결과, 동기화 그래프, WDSF 채점표, A4 PDF 미리보기</span>
+          <span class="home-index-arrow" aria-hidden="true">→</span>
+        </button>
+        <button id="btn-index-live" class="home-index-item" type="button">
+          <span class="home-index-name">내 영상 분석 · 심판 해설</span>
+          <span class="home-index-desc">직접 업로드, 유튜브 링크, 카메라 녹화 후 코칭 요약 및 음성 해설 (관리자 승인 필요)</span>
+          <span class="home-index-arrow" aria-hidden="true">→</span>
+        </button>
+        <button id="btn-index-csv" class="home-index-item" type="button">
+          <span class="home-index-name">로컬 CSV 리포트 뷰어</span>
+          <span class="home-index-desc">파이프라인 결과(3_biomechanics.csv) 파일 및 링크 즉시 시각화</span>
+          <span class="home-index-arrow" aria-hidden="true">→</span>
+        </button>
       </div>
     </div>
   </section>
@@ -147,13 +124,11 @@
   <main id="main-workspace" class="main-container hidden">
     <div id="sample-mode-banner" class="sample-notice-bar">
       <div class="sample-notice-copy">
-        <span class="sample-notice-tag">SAMPLE MODE</span>
         <span>
-          현재 <strong>샘플 열람 모드</strong>입니다. <strong>브라우저 분석 AI 코칭 요약</strong> 및
-          <strong>내 영상 전문 심판위원 동작 해설 · 나레이션</strong>은 정관리자 또는 전화번호 승인 부관리자 로그인 후 이용할 수 있습니다.
+          현재 <strong>샘플 열람 모드</strong>입니다. 브라우저 분석 AI 코칭 요약과 내 영상 전문 심판위원 동작 해설·나레이션은 정관리자 또는 전화번호 승인 부관리자 로그인 후 이용할 수 있습니다.
         </span>
       </div>
-      <button id="btn-banner-login" class="btn btn-primary" type="button">관리자 로그인 / 부관리자 신청</button>
+      <button id="btn-banner-login" class="btn btn-primary" type="button">관리자 로그인 / 신청</button>
     </div>
 
     <!-- ================================================================ -->
@@ -162,16 +137,15 @@
     <section id="panel-demo" class="tab-panel active" role="tabpanel">
       <div class="page-intro">
         <div>
-          <span class="section-kicker">LIVE TELEMETRY · SAMPLE DASHBOARD</span>
-          <h2>왈츠(Waltz) 6단계 생체역학 분석 결과</h2>
+          <h2>왈츠(Waltz) 생체역학 분석 리포트</h2>
           <p>
-            YOLOv8m-Pose · ByteTrack · 의상 색상 Re-ID · 뼈 길이 제약/스플라인/2D 칼만 복원 결과를 영상과 동기화된 그래프로 확인합니다.
+            YOLOv8m-Pose · ByteTrack · 뼈 길이 제약·스플라인·2D 칼만 복원 결과를 영상과 동기화된 그래프로 확인합니다.
           </p>
         </div>
         <div class="btn-group">
-          <button id="btn-toggle-pdf" class="btn">A4 PDF 리포트 미리보기</button>
+          <button id="btn-toggle-pdf" class="btn">A4 PDF 미리보기</button>
           <a class="btn btn-primary" href="./analysis_output/6_coaching_report.pdf" download>
-            PDF 리포트 다운로드
+            PDF 다운로드
           </a>
         </div>
       </div>
@@ -975,17 +949,8 @@
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <div class="footer-brand">
-        <span class="brand-mark" aria-hidden="true">DA</span>
-        <div>
-          <strong class="footer-title">Dancesport Analyzer</strong>
-          <p class="footer-desc">YOLOv8-Pose · ByteTrack · WDSF AJS 생체역학 &amp; 심판 해설 플랫폼</p>
-        </div>
-      </div>
-      <div class="footer-meta">
-        <span class="footer-cmd">로컬 실행: <code>python dancesport_pipeline.py --video waltz_sample.mp4 --out analysis_output</code></span>
-        <span class="footer-copy">6-Stage Biomechanics Pipeline · Interactive Web Suite</span>
-      </div>
+      <span class="footer-title">Dancesport Lab — 댄스스포츠 생체역학 분석 도구</span>
+      <span class="footer-cmd">CLI: <code>python dancesport_pipeline.py --video waltz_sample.mp4 --out analysis_output</code></span>
     </div>
   </footer>
 

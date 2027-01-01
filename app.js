@@ -590,6 +590,10 @@ document.getElementById("btn-hero-live")?.addEventListener("click", () => {
   activateTab("live");
 });
 
+document.getElementById("btn-index-demo")?.addEventListener("click", () => activateTab("demo"));
+document.getElementById("btn-index-live")?.addEventListener("click", () => activateTab("live"));
+document.getElementById("btn-index-csv")?.addEventListener("click", () => activateTab("csv"));
+
 // ============================================================================
 // Auth Modal & Master Admin UI Controls
 // ============================================================================
@@ -658,11 +662,11 @@ function updateAuthUI() {
 
   if (tabBtnLive) {
     tabBtnLive.classList.toggle("locked", !authed);
-    tabBtnLive.textContent = authed ? "내 영상 AI 분석 · 해설" : "🔒 내 영상 AI 분석 · 해설";
+    tabBtnLive.textContent = authed ? "내 영상 분석" : "🔒 내 영상 분석";
   }
   if (tabBtnCsv) {
     tabBtnCsv.classList.toggle("locked", !authed);
-    tabBtnCsv.textContent = authed ? "로컬 CSV 리포트 뷰어" : "🔒 로컬 CSV 리포트 뷰어";
+    tabBtnCsv.textContent = authed ? "CSV 뷰어" : "🔒 CSV 뷰어";
   }
   if (tabBtnAdmin) {
     tabBtnAdmin.classList.toggle("hidden", !master);
