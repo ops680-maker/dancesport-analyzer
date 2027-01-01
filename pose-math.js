@@ -14,9 +14,10 @@ export function toIsotropic(landmarks, aspect) {
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-const COLOR_WEIGHT = 4;
-const COLOR_LEARN_RATE = 0.05;
-const MAX_POSITION_COST = 2;
+const COLOR_WEIGHT = 5.5;
+const COLOR_LEARN_RATE = 0.04;
+const MAX_POSITION_COST = 2.4;
+const MAX_COLOR_GATE = 0.38; // Reject candidates with clearly different costume colors
 
 function describePose(landmarks, aspect, color) {
   const iso = toIsotropic(landmarks, aspect);
@@ -25,15 +26,48 @@ function describePose(landmarks, aspect, color) {
   return { center: mid(shoulder, hip), torso: Math.max(0.03, dist(shoulder, hip)), color };
 }
 
-function colorDistance(a, b) {
+function rgbToHsv(r, g, b) {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const d = max - min;
+  let h = 0;
+  if (d > 1e-5) {
+    if (max === rn) h = ((gn - bn) / d) % 6;
+    else if (max === gn) h = (bn - rn) / d + 2;
+    else h = (rn - gn) / d + 4;
+    h /= 6;
+    if (h < 0) h += 1;
+  }
+  const s = max > 1e-5 ? d / max : 0;
+  return [h, s, max];
+}
+
+/**
+ * Lighting-robust costume color distance in [0, 1].
+ * Distinguishes black suits, white dresses, yellow/red/blue gowns accurately under ballroom lighting.
+ */
+export function colorDistance(a, b) {
   if (!a || !b) return null;
-  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 441.7;
+  const rgbDist = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 441.7;
+  const [h1, s1, v1] = rgbToHsv(a[0], a[1], a[2]);
+  const [h2, s2, v2] = rgbToHsv(b[0], b[1], b[2]);
+  const dhRaw = Math.abs(h1 - h2);
+  // Sharpen hue separation: >= 55 deg hue shift on saturated gowns clearly indicates a different costume
+  const dh = Math.min(1, Math.min(dhRaw, 1 - dhRaw) * 4.8);
+  const colorStrength = Math.min(s1, s2) * Math.min(v1, v2);
+  const hsvDist = Math.min(
+    1,
+    0.45 * Math.abs(v1 - v2) + 0.55 * Math.abs(s1 - s2) + 0.85 * dh * Math.min(1, colorStrength * 2.8)
+  );
+  return Math.min(1, 0.35 * rgbDist + 0.65 * hsvDist);
 }
 
 /**
  * Keeps each dancer in the same slot (0 = Leader, 1 = Follower) across frames
- * using predicted position and costume color. The first time two people are
- * visible the left one becomes the Leader; the user can swap roles in the UI.
+ * using predicted position, HSV+RGB costume signature, and couple cohesion.
  */
 export class DancerTracker {
   constructor() {
@@ -47,16 +81,17 @@ export class DancerTracker {
 
   /**
    * Seeds a manual click-to-track anchor point (normalized 0..1 video coords)
-   * so the tracker locks ONLY onto the chosen dancer(s) and ignores other couples/spectators.
+   * and optional click-time costume RGB color so the tracker locks ONLY onto the chosen dancer(s).
    */
-  seedAnchor(slotIndex, normX, normY, aspect, t = 0) {
+  seedAnchor(slotIndex, normX, normY, aspect, t = 0, seedColor = null) {
     if (slotIndex !== 0 && slotIndex !== 1) return;
     const k = Number.isFinite(aspect) && aspect > 0 ? aspect : 1;
     this.slots[slotIndex] = {
       center: { x: normX * k, y: normY },
       torso: 0.16,
       vel: { x: 0, y: 0 },
-      color: null,
+      color: seedColor ? [...seedColor] : null,
+      anchorColor: seedColor ? [...seedColor] : null,
       t,
       manual: true,
     };
@@ -70,27 +105,48 @@ export class DancerTracker {
 
   _predictedCenter(slot, t) {
     const gap = Math.max(0, t - slot.t);
-    const lead = Math.min(gap, 0.12);
+    // Damped lead: trust velocity only over short intervals so brief occlusions don't fly off-screen
+    const lead = Math.min(gap, 0.10) * Math.exp(-gap * 2.5);
     return {
       x: slot.center.x + slot.vel.x * lead,
       y: slot.center.y + slot.vel.y * lead,
     };
   }
 
-  _withinGate(slot, obs, t) {
+  _slotColorDist(slot, obs) {
+    const dAnchor = colorDistance(slot.anchorColor, obs.color);
+    const dEma = colorDistance(slot.color, obs.color);
+    if (dAnchor !== null && dEma !== null) return 0.65 * dAnchor + 0.35 * dEma;
+    return dAnchor ?? dEma;
+  }
+
+  _withinGate(slot, obs, t, partnerSlot = null) {
     const gap = Math.max(0, t - slot.t);
-    const refTorso = Math.max(slot.torso, obs.torso, 0.12);
-    const maxTorsoRatio = slot.manual ? 2.4 : Math.min(3.8, 2.2 + gap * 1.4);
-    return dist(this._predictedCenter(slot, t), obs.center) <= refTorso * maxTorsoRatio;
+    const refTorso = Math.max(slot.torso, obs.torso, 0.11);
+    // Hard costume color gate prevents jumping to a differently dressed passing couple
+    const cDist = this._slotColorDist(slot, obs);
+    if (cDist !== null && cDist > MAX_COLOR_GATE) return false;
+
+    const maxTorsoRatio = slot.manual ? 2.2 : Math.min(3.2, 1.85 + gap * 1.15);
+    const nearSelf = dist(this._predictedCenter(slot, t), obs.center) <= refTorso * maxTorsoRatio;
+    if (nearSelf) return true;
+
+    // Partner-assisted reacquisition: if occluded behind partner during a turn, allow reacquiring right beside partner
+    if (partnerSlot && t - partnerSlot.t < 0.25 && gap > 0.08) {
+      const nearPartner = dist(partnerSlot.center, obs.center) <= refTorso * 2.0;
+      if (nearPartner && (cDist === null || cDist <= MAX_COLOR_GATE * 0.85)) return true;
+    }
+    return false;
   }
 
   cost(slot, obs, t) {
     const gap = Math.max(0, t - slot.t);
     const predicted = this._predictedCenter(slot, t);
-    const trust = slot.manual ? 1.8 : 1 / (1 + 2 * gap);
+    const trust = slot.manual ? 2.0 : 1 / (1 + 1.8 * gap);
     const position =
-      Math.min(MAX_POSITION_COST, dist(predicted, obs.center) / Math.max(slot.torso, obs.torso)) * trust;
-    return position + (colorDistance(slot.color, obs.color) ?? 0) * COLOR_WEIGHT;
+      Math.min(MAX_POSITION_COST, dist(predicted, obs.center) / Math.max(slot.torso, obs.torso, 0.1)) * trust;
+    const cDist = this._slotColorDist(slot, obs);
+    return position + (cDist ?? 0) * COLOR_WEIGHT;
   }
 
   /**
@@ -113,13 +169,11 @@ export class DancerTracker {
     let order = [null, null]; // order[slot] = observation or null
 
     if (anyLocked) {
-      // Strict locked-target mode: ONLY track manually designated slot(s) within spatial gate.
-      // Never auto-assign unlocked slots to other couples or spectators.
       if (lock0 && !lock1) {
         let best = null;
         let bestCost = Infinity;
         for (const obs of seen) {
-          if (!this._withinGate(s0, obs, t)) continue;
+          if (!this._withinGate(s0, obs, t, null)) continue;
           const c = this.cost(s0, obs, t);
           if (c < bestCost) {
             bestCost = c;
@@ -131,7 +185,7 @@ export class DancerTracker {
         let best = null;
         let bestCost = Infinity;
         for (const obs of seen) {
-          if (!this._withinGate(s1, obs, t)) continue;
+          if (!this._withinGate(s1, obs, t, null)) continue;
           const c = this.cost(s1, obs, t);
           if (c < bestCost) {
             bestCost = c;
@@ -140,26 +194,39 @@ export class DancerTracker {
         }
         order = [null, best];
       } else {
-        // Both Leader and Follower are manually locked: find best gated pair (or single match if one is occluded)
-        const cand0 = seen.filter((obs) => this._withinGate(s0, obs, t));
-        const cand1 = seen.filter((obs) => this._withinGate(s1, obs, t));
+        // Both Leader and Follower are manually locked
+        const cand0 = seen.filter((obs) => this._withinGate(s0, obs, t, s1));
+        const cand1 = seen.filter((obs) => this._withinGate(s1, obs, t, s0));
         let bestCost = Infinity;
         let bestPair = [null, null];
         for (const a of cand0) {
           for (const b of cand1) {
             if (a === b) continue;
-            const total = this.cost(s0, a, t) + this.cost(s1, b, t);
+            const refT = Math.max(a.torso, b.torso, 0.12);
+            const coupleDist = dist(a.center, b.center) / refT;
+            // Couple cohesion: penalize pairs split across two different couples on the floor
+            const cohesionPenalty = coupleDist > 2.6 ? (coupleDist - 2.6) * 2.5 : 0;
+            const total = this.cost(s0, a, t) + this.cost(s1, b, t) + cohesionPenalty;
             if (total < bestCost) {
               bestCost = total;
               bestPair = [a, b];
             }
           }
         }
+        // Single-partner fallback when one partner is temporarily occluded behind the other
         if (!bestPair[0] && !bestPair[1]) {
-          if (cand0.length) {
-            bestPair[0] = cand0.reduce((p, q) => (this.cost(s0, p, t) <= this.cost(s0, q, t) ? p : q));
-          } else if (cand1.length) {
-            bestPair[1] = cand1.reduce((p, q) => (this.cost(s1, p, t) <= this.cost(s1, q, t) ? p : q));
+          const best0 = cand0.length
+            ? cand0.reduce((p, q) => (this.cost(s0, p, t) <= this.cost(s0, q, t) ? p : q))
+            : null;
+          const best1 = cand1.length
+            ? cand1.reduce((p, q) => (this.cost(s1, p, t) <= this.cost(s1, q, t) ? p : q))
+            : null;
+          if (best0 && best1 && best0 !== best1) {
+            bestPair = [best0, best1];
+          } else if (best0 && best1 && best0 === best1) {
+            bestPair = this.cost(s0, best0, t) <= this.cost(s1, best1, t) ? [best0, null] : [null, best1];
+          } else {
+            bestPair = [best0, best1];
           }
         }
         order = bestPair;
@@ -213,7 +280,16 @@ export class DancerTracker {
 
   updated(prev, obs, t, apart) {
     if (!prev || prev.manual) {
-      return { center: obs.center, torso: obs.torso, vel: { x: 0, y: 0 }, color: obs.color, t, manual: false };
+      const anchorColor = prev?.anchorColor ?? obs.color;
+      return {
+        center: obs.center,
+        torso: obs.torso,
+        vel: { x: 0, y: 0 },
+        color: obs.color ?? anchorColor,
+        anchorColor,
+        t,
+        manual: false,
+      };
     }
     const dt = t - prev.t;
     const fresh = dt > 0 && dt < 0.25;
@@ -223,13 +299,35 @@ export class DancerTracker {
           y: 0.6 * prev.vel.y + (0.4 * (obs.center.y - prev.center.y)) / dt,
         }
       : { x: 0, y: 0 };
-    // Learn costume color only while the dancers do not overlap.
+    // Preserve immutable anchorColor; gently update EMA color only when dancers are clearly separated
     let color = prev.color ?? obs.color;
     if (apart && prev.color && obs.color) {
       color = prev.color.map((v, k) => v + COLOR_LEARN_RATE * (obs.color[k] - v));
     }
-    return { center: obs.center, torso: obs.torso, vel, color, t };
+    const anchorColor = prev.anchorColor ?? (apart ? obs.color : null);
+    return { center: obs.center, torso: obs.torso, vel, color, anchorColor, t, manual: false };
   }
+}
+
+/** Mean RGB inside a small patch around a normalized (0..1) click point on `image`. */
+export function samplePointColor(image, normX, normY) {
+  if (!image || !image.data) return null;
+  const { width: w, height: h, data } = image;
+  const cx = Math.max(0, Math.min(w - 1, Math.round(normX * w)));
+  const cy = Math.max(0, Math.min(h - 1, Math.round(normY * h)));
+  const r = Math.max(2, Math.round(Math.min(w, h) * 0.03));
+  const sum = [0, 0, 0];
+  let n = 0;
+  for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y++) {
+    for (let x = Math.max(0, cx - r); x <= Math.min(w - 1, cx + r); x++) {
+      const o = (y * w + x) * 4;
+      sum[0] += data[o];
+      sum[1] += data[o + 1];
+      sum[2] += data[o + 2];
+      n++;
+    }
+  }
+  return n ? sum.map((v) => v / n) : null;
 }
 
 /** Mean RGB inside the central torso area; `image` is a small ImageData of the frame. */

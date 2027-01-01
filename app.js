@@ -6,7 +6,7 @@
  *   3. Local 3_biomechanics.csv drag-and-drop report viewer
  */
 
-import { DancerTracker, sampleTorsoColor, swapRoles, toIsotropic } from "./pose-math.js";
+import { DancerTracker, samplePointColor, sampleTorsoColor, swapRoles, toIsotropic } from "./pose-math.js?v=20270101d";
 
 const COLORS = {
   leader: "#0c6e9e",
@@ -1616,6 +1616,22 @@ function torsoColors(poses) {
   }
 }
 
+function sampleFrameColorAt(normX, normY) {
+  const vw = liveVideo.videoWidth;
+  const vh = liveVideo.videoHeight;
+  if (!vw || !vh || liveVideo.readyState < 2) return null;
+  try {
+    colorProbe.width = 160;
+    colorProbe.height = Math.max(1, Math.round((160 * vh) / vw));
+    const ctx = colorProbe.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(liveVideo, 0, 0, colorProbe.width, colorProbe.height);
+    const image = ctx.getImageData(0, 0, colorProbe.width, colorProbe.height);
+    return samplePointColor(image, normX, normY);
+  } catch {
+    return null;
+  }
+}
+
 function resetLiveRoles() {
   liveTracker.reset();
   if (btnLiveSwap) btnLiveSwap.disabled = true;
@@ -1928,9 +1944,10 @@ liveCanvas?.addEventListener("click", (ev) => {
   const normX = Math.max(0, Math.min(1, (ev.clientX - rect.left - offX) / Math.max(1, drawW)));
   const normY = Math.max(0, Math.min(1, (ev.clientY - rect.top - offY) / Math.max(1, drawH)));
   const slot = livePickSlot;
-  liveAnchors[slot] = { x: normX, y: normY };
+  const sampledColor = sampleFrameColorAt(normX, normY);
+  liveAnchors[slot] = { x: normX, y: normY, color: sampledColor };
   if (liveRunning) {
-    liveTracker.seedAnchor(slot, normX, normY, vidAspect, liveVideo.currentTime || 0);
+    liveTracker.seedAnchor(slot, normX, normY, vidAspect, liveVideo.currentTime || 0, sampledColor);
   }
   livePickSlot = null;
   updateTargetHintUI();
@@ -2187,23 +2204,33 @@ btnRangeReset?.addEventListener("click", () => {
 
 async function ensurePoseLandmarker() {
   if (poseLandmarker) return poseLandmarker;
-  liveStatusText.textContent = "AI 자세 인식 모델 로딩 중... (최초 1회 약 3~5초 소요)";
+  liveStatusText.textContent = "정밀 AI 자세 인식 모델(Full) 로딩 중... (최초 1회 약 3~6초 소요)";
   const visionMod = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14");
   const fileset = await visionMod.FilesetResolver.forVisionTasks(
     "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
   );
-  poseLandmarker = await visionMod.PoseLandmarker.createFromOptions(fileset, {
-    baseOptions: {
-      modelAssetPath:
-        "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
-      delegate: "GPU",
-    },
+  const fullUrl =
+    "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";
+  const liteUrl =
+    "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+  const commonOpts = {
     runningMode: "VIDEO",
     numPoses: 6,
-    minPoseDetectionConfidence: 0.45,
-    minPosePresenceConfidence: 0.45,
-    minTrackingConfidence: 0.45,
-  });
+    minPoseDetectionConfidence: 0.35,
+    minPosePresenceConfidence: 0.35,
+    minTrackingConfidence: 0.35,
+  };
+  try {
+    poseLandmarker = await visionMod.PoseLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: fullUrl, delegate: "GPU" },
+      ...commonOpts,
+    });
+  } catch {
+    poseLandmarker = await visionMod.PoseLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: liteUrl, delegate: "GPU" },
+      ...commonOpts,
+    });
+  }
   return poseLandmarker;
 }
 
@@ -2850,9 +2877,9 @@ btnLiveStart.addEventListener("click", async () => {
     const endSec = !isLiveStream && dur > 0 ? Math.max(startSec + 0.2, Math.min(liveRangeEndSec || dur, dur)) : 0;
     const initAspect = (liveVideo.videoWidth || 16) / (liveVideo.videoHeight || 9);
 
-    // Seed manual click-to-track dancer anchor points if user specified them
+    // Seed manual click-to-track dancer anchor points (with click-time costume color) if user specified them
     liveAnchors.forEach((pt, idx) => {
-      if (pt) liveTracker.seedAnchor(idx, pt.x, pt.y, initAspect, startSec);
+      if (pt) liveTracker.seedAnchor(idx, pt.x, pt.y, initAspect, startSec, pt.color ?? null);
     });
 
     liveRunning = true;
