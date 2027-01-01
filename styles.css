@@ -1653,26 +1653,43 @@ select:focus-visible {
   }
 }
 
+.mt-3 {
+  margin-top: var(--space-3);
+}
+
+.mb-3 {
+  margin-bottom: var(--space-3);
+}
+
 /* Footer */
 .site-footer {
   border-top: 1px solid var(--border-hairline);
   background: var(--bg-page);
   color: var(--ink-muted);
-  font-size: 0.8rem;
 }
 
-.footer-brand-center {
+.footer-inner {
   max-width: 1200px;
   margin: 0 auto;
-  padding: var(--space-7) var(--container-pad-x) var(--space-3);
+  padding: var(--space-7) var(--container-pad-x) var(--space-8);
   display: flex;
-  justify-content: center;
+  flex-direction: column;
   align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.footer-brand-lockup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
 }
 
 .footer-lab-logo {
-  width: 100%;
-  max-width: 340px;
+  width: clamp(220px, 34vw, 380px);
+  max-width: 100%;
   height: auto;
   display: block;
   border-radius: var(--radius-lg);
@@ -1680,30 +1697,12 @@ select:focus-visible {
   object-fit: contain;
 }
 
-.footer-inner {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: var(--space-4) var(--container-pad-x) var(--space-7);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
 .footer-title {
+  margin: 0;
+  font-size: clamp(0.8rem, 1.4vw, 0.9rem);
+  font-weight: 600;
+  letter-spacing: -0.015em;
   color: var(--ink-secondary);
-  font-weight: 500;
-}
-
-.site-footer code {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-hairline);
-  padding: 2px 6px;
-  border-radius: 4px;
-  color: var(--ink-primary);
 }
 
 /* Responsive */

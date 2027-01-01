@@ -915,7 +915,7 @@
         </article>
       </div>
 
-      <div class="surface-panel" style="margin-bottom: 22px;">
+      <div class="surface-panel panel-spaced">
         <div class="panel-header">
           <div>
             <h3 class="panel-title">부관리자 전화번호 직접 등록 (즉시 승인)</h3>
@@ -941,10 +941,10 @@
           </div>
           <button class="btn btn-primary" type="submit">전화번호 승인 등록</button>
         </form>
-        <div id="admin-add-msg" class="auth-msg hidden" style="margin-top: 12px;"></div>
+        <div id="admin-add-msg" class="auth-msg hidden mt-3"></div>
       </div>
 
-      <div class="surface-panel" style="margin-bottom: 22px;">
+      <div class="surface-panel panel-spaced">
         <div class="panel-header">
           <div>
             <h3 class="panel-title">부관리자 전화번호 승인 관리 목록</h3>
@@ -996,7 +996,7 @@
           </div>
           <button class="btn btn-primary" type="submit">정관리자 정보 저장</button>
         </form>
-        <div id="admin-master-msg" class="auth-msg hidden" style="margin-top: 12px;"></div>
+        <div id="admin-master-msg" class="auth-msg hidden mt-3"></div>
       </div>
     </section>
   </main>
@@ -1017,7 +1017,7 @@
         <button id="auth-tab-apply" class="modal-tab" type="button" data-auth-mode="apply">부관리자 신청</button>
       </div>
 
-      <div id="auth-modal-msg" class="auth-msg hidden" style="margin-bottom: 12px;"></div>
+      <div id="auth-modal-msg" class="auth-msg hidden mb-3"></div>
 
       <!-- 1. Master Admin Login -->
       <form id="form-login-master" class="auth-form">
@@ -1076,17 +1076,16 @@
   </div>
 
   <footer class="site-footer">
-    <div class="footer-brand-center">
-      <img
-        src="./realdance_lab_logo.png"
-        alt="RealDance LAB 리얼댄스랩 — Dancesport Biomechanics &amp; Movement Research"
-        class="footer-lab-logo"
-        loading="lazy"
-      />
-    </div>
     <div class="footer-inner">
-      <span class="footer-title">RealDance AI — 감각으로 추던 춤, 데이터로 증명하다.</span>
-      <span class="footer-cmd">CLI: <code>python dancesport_pipeline.py --video waltz_sample.mp4 --out analysis_output</code></span>
+      <div class="footer-brand-lockup">
+        <img
+          src="./realdance_lab_logo.png"
+          alt="RealDance LAB 리얼댄스랩 — Dancesport Biomechanics &amp; Movement Research"
+          class="footer-lab-logo"
+          loading="lazy"
+        />
+        <p class="footer-title">RealDance AI — 감각으로 추던 춤, 데이터로 증명하다.</p>
+      </div>
     </div>
   </footer>
 
