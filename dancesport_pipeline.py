@@ -31,6 +31,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.font_manager as fm
 import matplotlib.pyplot as plt
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 import numpy as np
 import pandas as pd
 import yaml
@@ -1282,6 +1283,212 @@ def run_stage4_dashboard(
     return out_mp4, snapshot_path
 
 
+def _letterbox_resize(
+    frame: np.ndarray,
+    target_w: int,
+    target_h: int,
+    bg_color: Tuple[int, int, int] = (42, 23, 15),
+) -> np.ndarray:
+    """원본 비율을 유지하면서 target_w x target_h 캔버스 중앙에 배치 (BGR 다크 네이비 여백 #0F172A)."""
+    h, w = frame.shape[:2]
+    scale = min(target_w / max(1, w), target_h / max(1, h))
+    new_w, new_h = max(1, int(w * scale)), max(1, int(h * scale))
+    resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_AREA)
+
+    canvas_img = np.full((target_h, target_w, 3), bg_color, dtype=np.uint8)
+    y_off = (target_h - new_h) // 2
+    x_off = (target_w - new_w) // 2
+    canvas_img[y_off : y_off + new_h, x_off : x_off + new_w] = resized
+    return canvas_img
+
+
+def _pick_bio_series(df_bio: pd.DataFrame, candidates: Tuple[str, ...]) -> np.ndarray:
+    """Return the first matching biomechanics column as a float64 array, or NaNs."""
+    for col in candidates:
+        if col in df_bio.columns:
+            return df_bio[col].to_numpy(dtype=np.float64)
+    return np.full(len(df_bio), np.nan, dtype=np.float64)
+
+
+def run_stage4_dashboard_shorts(
+    video_path: Path,
+    df_restored: pd.DataFrame,
+    df_bio: pd.DataFrame,
+    meta: Dict,
+    out_dir: Path,
+) -> Tuple[Path, Optional[Path]]:
+    """
+    Stage 4 (Shorts): 유튜브 쇼츠/릴스용 9:16 (1080 x 1920) 세로 레이아웃 대시보드 렌더링
+    - 상단(1080 x 1060): 스켈레톤 오버레이 영상 (비율 유지 레터박스)
+    - 중단(1080 x 100):  타이틀 & 실시간 KPI 수치 배너
+    - 하단(1080 x 680):  실시간 2단 그래프 (상체 기울기 / 팔꿈치 각도)
+    - 최하단(1080 x 80): RealDance AI 브랜딩 푸터
+    """
+    print("\n[Stage 4/6] 유튜브 쇼츠용 9:16(1080x1920) 세로 대시보드 영상 렌더링 시작")
+    W, H = 1080, 1920
+    VIDEO_H = 1060
+    KPI_H = 100
+    CHART_H = 680
+    FOOTER_H = 80
+
+    # Tailwind Slate/Accent palette in OpenCV BGR
+    BG_NAVY_BGR = (42, 23, 15)      # #0F172A
+    BG_SLATE_BGR = (59, 41, 30)     # #1E293B
+    LEADER_BGR = (246, 130, 59)     # #3B82F6
+    FOLLOWER_BGR = (68, 68, 239)    # #EF4444
+    EMERALD_BGR = (129, 185, 16)    # #10B981
+    TEXT_MUTED_BGR = (225, 213, 203)  # #CBD5E1
+
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        raise RuntimeError(f"쇼츠 대시보드 렌더링을 위해 영상을 열 수 없습니다: {video_path}")
+
+    fps = float(meta.get("fps") or cap.get(cv2.CAP_PROP_FPS) or 30.0)
+    total_frames = int(meta.get("total_frames") or cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+
+    out_mp4 = out_dir / "4_dancesport_dashboard_shorts_no_audio.mp4"
+    writer = None
+    for codec in ("mp4v", "avc1", "XVID"):
+        fourcc = cv2.VideoWriter_fourcc(*codec)
+        cand = cv2.VideoWriter(str(out_mp4), fourcc, fps, (W, H))
+        if cand.isOpened():
+            writer = cand
+            print(f"  - VideoWriter 코덱 선택: {codec} ({W}x{H} @ {fps:.2f}fps)")
+            break
+    if writer is None:
+        cap.release()
+        raise RuntimeError("사용 가능한 OpenCV VideoWriter 코덱을 찾지 못했습니다.")
+
+    # Index restored keypoints by frame for fast lookup (supports pipeline long format)
+    kpt_lookup: Dict[int, List[Tuple[int, np.ndarray]]] = {}
+    if not df_restored.empty and {"frame", "dancer_id", "kp0_x"}.issubset(df_restored.columns):
+        for _, row in df_restored.iterrows():
+            f_i = int(row["frame"])
+            d_i = int(row["dancer_id"])
+            pts = np.array(
+                [[row[f"kp{k}_x"], row[f"kp{k}_y"]] for k in range(NUM_KEYPOINTS)],
+                dtype=np.float64,
+            )
+            kpt_lookup.setdefault(f_i, []).append((d_i, pts))
+
+    t = df_bio["time_sec"].to_numpy(dtype=np.float64) if "time_sec" in df_bio.columns and len(df_bio) > 0 else np.array([0.0])
+    l_tilt = _pick_bio_series(df_bio, ("leader_spine_lean_deg", "Leader_torso_tilt_deg", "leader_shoulder_tilt_deg"))
+    f_tilt = _pick_bio_series(df_bio, ("follower_spine_lean_deg", "Follower_torso_tilt_deg", "follower_shoulder_tilt_deg"))
+    l_elbow = _pick_bio_series(df_bio, ("leader_right_elbow_deg", "Leader_right_elbow_deg", "leader_avg_elbow_deg"))
+    f_elbow = _pick_bio_series(df_bio, ("follower_left_elbow_deg", "Follower_left_elbow_deg", "follower_avg_elbow_deg"))
+    c_dist = _pick_bio_series(df_bio, ("couple_distance_px", "couple_center_dist_px"))
+
+    # Matplotlib 다크 테마 기본 그래프 객체 1회 생성 (성능 최적화)
+    with plt.style.context("dark_background"):
+        fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10.8, 6.8), dpi=100, sharex=True)
+        fig.patch.set_facecolor("#0F172A")
+        for ax in (ax1, ax2):
+            ax.set_facecolor("#1E293B")
+            ax.grid(True, linestyle="--", alpha=0.25, color="#94A3B8")
+            ax.tick_params(colors="#CBD5E1", labelsize=10)
+
+        ax1.plot(t, l_tilt, color="#3B82F6", lw=2.2, label="Leader Tilt")
+        ax1.plot(t, f_tilt, color="#EF4444", lw=2.2, label="Follower Tilt")
+        ax1.set_title("Torso Tilt (deg)", color="#F8FAFC", fontsize=13, fontweight="bold", pad=6)
+        ax1.legend(loc="upper right", frameon=False, fontsize=10, ncol=2)
+
+        ax2.plot(t, l_elbow, color="#3B82F6", lw=2.2, label="Leader R-Elbow")
+        ax2.plot(t, f_elbow, color="#EF4444", lw=2.2, label="Follower L-Elbow")
+        ax2.set_title("Frame Elbow Angle (deg)", color="#F8FAFC", fontsize=13, fontweight="bold", pad=6)
+        ax2.set_xlabel("Time (sec)", color="#CBD5E1", fontsize=11)
+        ax2.legend(loc="upper right", frameon=False, fontsize=10, ncol=2)
+
+        # 실시간 세로 기준선(Cursor)
+        cursor1 = ax1.axvline(x=t[0], color="#10B981", lw=2.5, linestyle="-")
+        cursor2 = ax2.axvline(x=t[0], color="#10B981", lw=2.5, linestyle="-")
+        fig.tight_layout(pad=1.6)
+        canvas_agg = FigureCanvasAgg(fig)
+
+    # 스켈레톤 연결선 (COCO 17 키포인트 기준 주요 뼈대)
+    shorts_edges = [
+        (5, 6), (5, 7), (7, 9), (6, 8), (8, 10),
+        (5, 11), (6, 12), (11, 12), (11, 13), (13, 15), (12, 14), (14, 16),
+    ]
+
+    snapshot_frame_target = max(0, total_frames // 2)
+    snapshot_path: Optional[Path] = None
+
+    frame_idx = 0
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            break
+
+        # 1) 스켈레톤 오버레이
+        for d_i, pts_arr in kpt_lookup.get(frame_idx, []):
+            color_bgr = LEADER_BGR if d_i == 1 else FOLLOWER_BGR
+            pts: Dict[int, Tuple[int, int]] = {}
+            for k in range(NUM_KEYPOINTS):
+                xk, yk = pts_arr[k, 0], pts_arr[k, 1]
+                if not np.isnan(xk) and not np.isnan(yk):
+                    pts[k] = (int(round(xk)), int(round(yk)))
+            for a, b in shorts_edges:
+                if a in pts and b in pts:
+                    cv2.line(frame, pts[a], pts[b], color_bgr, 3, cv2.LINE_AA)
+            for pt in pts.values():
+                cv2.circle(frame, pt, 5, (255, 255, 255), -1, cv2.LINE_AA)
+                cv2.circle(frame, pt, 3, color_bgr, -1, cv2.LINE_AA)
+
+        # 2) 상단 영상 영역 (1080 x 1060)
+        video_panel = _letterbox_resize(frame, W, VIDEO_H, bg_color=BG_NAVY_BGR)
+
+        # 3) 중단 KPI 배너 (1080 x 100)
+        kpi_panel = np.full((KPI_H, W, 3), BG_SLATE_BGR, dtype=np.uint8)
+        cv2.line(kpi_panel, (0, 0), (W, 0), EMERALD_BGR, 3)
+        if frame_idx < len(t):
+            cur_t = float(t[frame_idx])
+            lt_val = l_tilt[frame_idx] if frame_idx < len(l_tilt) else np.nan
+            ft_val = f_tilt[frame_idx] if frame_idx < len(f_tilt) else np.nan
+            dist_val = c_dist[frame_idx] if frame_idx < len(c_dist) else np.nan
+
+            lt_str = f"{lt_val:+.1f} deg" if not np.isnan(lt_val) else "--"
+            ft_str = f"{ft_val:+.1f} deg" if not np.isnan(ft_val) else "--"
+            dist_str = f"{dist_val:.0f} px" if not np.isnan(dist_val) else "--"
+
+            cv2.putText(kpi_panel, f"L-Tilt: {lt_str}", (45, 62),
+                        cv2.FONT_HERSHEY_SIMPLEX, 1.05, LEADER_BGR, 3, cv2.LINE_AA)
+            cv2.putText(kpi_panel, f"F-Tilt: {ft_str}", (390, 62),
+                        cv2.FONT_HERSHEY_SIMPLEX, 1.05, FOLLOWER_BGR, 3, cv2.LINE_AA)
+            cv2.putText(kpi_panel, f"Dist: {dist_str}", (745, 62),
+                        cv2.FONT_HERSHEY_SIMPLEX, 1.05, EMERALD_BGR, 3, cv2.LINE_AA)
+        else:
+            cur_t = float(t[-1])
+
+        # 4) 하단 2단 실시간 그래프 (1080 x 680)
+        cursor1.set_xdata([cur_t, cur_t])
+        cursor2.set_xdata([cur_t, cur_t])
+        canvas_agg.draw()
+        buf = np.asarray(canvas_agg.buffer_rgba())
+        chart_bgr = cv2.cvtColor(buf, cv2.COLOR_RGBA2BGR)
+        chart_panel = cv2.resize(chart_bgr, (W, CHART_H), interpolation=cv2.INTER_AREA)
+
+        # 5) 최하단 브랜딩 푸터 (1080 x 80)
+        footer_panel = np.full((FOOTER_H, W, 3), BG_NAVY_BGR, dtype=np.uint8)
+        cv2.putText(footer_panel, "RealDance AI  |  Biomechanics & WDSF Judging", (215, 50),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.85, TEXT_MUTED_BGR, 2, cv2.LINE_AA)
+
+        # 세로 병합 후 프레임 기록
+        full_frame = np.vstack([video_panel, kpi_panel, chart_panel, footer_panel])
+        writer.write(full_frame)
+
+        if frame_idx == snapshot_frame_target:
+            snapshot_path = out_dir / "_snapshot_frame.png"
+            cv2.imwrite(str(snapshot_path), video_panel)
+
+        frame_idx += 1
+
+    cap.release()
+    writer.release()
+    plt.close(fig)
+    print(f"  [완료] 쇼츠용 9:16 대시보드 영상 렌더링 완료 ({frame_idx} 프레임) -> {out_mp4.name}")
+    return out_mp4, snapshot_path
+
+
 # =============================================================================
 # Stage 5: FFmpeg Audio Muxing (Graceful Fallback)
 # =============================================================================
@@ -1306,6 +1513,7 @@ def run_stage5_audio_merge(
     original_video: Path,
     dashboard_no_audio: Path,
     out_dir: Path,
+    shorts: bool = False,
 ) -> Tuple[Path, bool, str]:
     """
     Stage 5: Merge audio from original video into the dashboard MP4 using FFmpeg.
@@ -1326,11 +1534,12 @@ def run_stage5_audio_merge(
         return dashboard_no_audio, False, msg
 
     if not _has_audio_stream(original_video):
-        msg = "원본 영상에 오디오 트랙이 없어 무음 대시보드 영상(4_dancesport_dashboard_no_audio.mp4)을 유지합니다."
+        msg = f"원본 영상에 오디오 트랙이 없어 무음 대시보드 영상({dashboard_no_audio.name})을 유지합니다."
         print(f"  [안내] {msg}")
         return dashboard_no_audio, False, msg
 
-    out_with_audio = out_dir / "5_dancesport_dashboard_with_audio.mp4"
+    suffix = "_shorts" if shorts else ""
+    out_with_audio = out_dir / f"5_dancesport_dashboard{suffix}_with_audio.mp4"
     # Re-encode video to H.264 (yuv420p) for broad player compatibility while copying/encoding AAC audio
     cmd_h264 = [
         ffmpeg_bin, "-y",
@@ -1879,6 +2088,11 @@ def parse_args() -> argparse.Namespace:
         choices=list(DANCE_RULES.keys()),
         help="WDSF 심사 채점표 종목 (기본값: Waltz)",
     )
+    parser.add_argument(
+        "--shorts",
+        action="store_true",
+        help="유튜브 쇼츠용 9:16(1080x1920) 세로 레이아웃으로 출력",
+    )
     return parser.parse_args()
 
 
@@ -1894,12 +2108,14 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     t_start = time.time()
 
+    layout_label = "9:16 Shorts (1080x1920)" if args.shorts else "16:9 HD (1280x720)"
     print("=" * 72)
     print("  DANCESPORT ANALYZER - 7-STAGE AUTOMATED PIPELINE (+ WDSF AJS)")
     print("=" * 72)
     print(f"  - 입력 영상 : {video_path}")
     print(f"  - 출력 폴더 : {out_dir}")
     print(f"  - 포즈 모델 : {args.model}")
+    print(f"  - 출력 규격 : {layout_label}")
     print(f"  - 심사 기준 : {args.dance} (Couple ID: {args.couple})")
 
     # Stage 1
@@ -1911,11 +2127,16 @@ def main() -> int:
     # Stage 3
     df_bio = run_stage3_biomechanics(df_restored, meta, out_dir)
 
-    # Stage 4
-    no_audio_mp4, snapshot_path = run_stage4_dashboard(video_path, df_restored, df_bio, meta, out_dir)
+    # Stage 4 (--shorts 옵션 분기)
+    if args.shorts:
+        no_audio_mp4, snapshot_path = run_stage4_dashboard_shorts(video_path, df_restored, df_bio, meta, out_dir)
+    else:
+        no_audio_mp4, snapshot_path = run_stage4_dashboard(video_path, df_restored, df_bio, meta, out_dir)
 
     # Stage 5
-    final_mp4, has_audio, audio_msg = run_stage5_audio_merge(video_path, no_audio_mp4, out_dir)
+    final_mp4, has_audio, audio_msg = run_stage5_audio_merge(
+        video_path, no_audio_mp4, out_dir, shorts=args.shorts
+    )
 
     # Stage 6
     pdf_path = run_stage6_pdf_report(video_path, df_bio, meta, snapshot_path, audio_msg, out_dir)

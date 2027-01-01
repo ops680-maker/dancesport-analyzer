@@ -83,10 +83,16 @@ pip install -r requirements.txt
 ### 4.3 파이프라인 실행
 
 ```sh
-# 1) 1~7단계 전체 분석 (A4 PDF 리포트 + WDSF 심사 채점표 자동 생성)
+# 1) 기존 가로형(16:9) 대시보드 출력 (1~7단계 전체 분석 + A4 PDF 리포트 + WDSF 심사 채점표)
+python dancesport_pipeline.py --video waltz_sample.mp4 --out analysis_output
+
+# 2) 유튜브 쇼츠용 세로형(9:16, 1080x1920) 대시보드 출력
+python dancesport_pipeline.py --video waltz_sample.mp4 --out analysis_output --shorts
+
+# 3) 모델·종목·커플 ID 지정 실행
 python dancesport_pipeline.py --video waltz_sample.mp4 --out analysis_output --model yolov8m-pose.pt --couple C-001 --dance Waltz
 
-# 2) 7단계 WDSF 심사 채점표 단독 재실행 (지원 종목: Waltz, Tango, Rumba, ChaChaCha)
+# 4) 7단계 WDSF 심사 채점표 단독 재실행 (지원 종목: Waltz, Tango, Rumba, ChaChaCha)
 python wdsf_judging.py --bio analysis_output/3_biomechanics.csv --out analysis_output/7_wdsf_judging_sheet.csv --couple C-001 --dance Waltz
 python wdsf_judging.py --dance ChaChaCha --couple L-005
 ```
@@ -133,5 +139,5 @@ GitHub 저장소를 Vercel에 Import하면 `vercel.json` 설정으로 별도 빌
 ## 🚀 7. 향후 확장 방향
 
 * **2D vs 3D 교차 검증:** 4D-Humans (HMR 2.0) 기반 3D 좌표와 YOLOv8-Pose 2D 좌표 간 상관계수 및 오차(MAE) 검증
-* **숏폼 콘텐츠 자동화:** `--shorts` (9:16 세로 레이아웃) 옵션을 추가해 유튜브 쇼츠·릴스용 분석 영상 제작
+* **숏폼 콘텐츠 자동화 (✅ 지원):** `--shorts` (9:16 세로 레이아웃, `1080×1920`) 옵션으로 유튜브 쇼츠·릴스용 분석 영상 제작 (`5_dancesport_dashboard_shorts_with_audio.mp4`)
 * **태블릿 심사 웹 UI 고도화:** 다수 커플 일괄 채점 및 WDSF 라운드별 순위 집계 기능 확장
