@@ -816,9 +816,19 @@ select:focus-visible {
   color: var(--ink-primary);
 }
 
+.btn-mark-a:not(:disabled) {
+  border-color: var(--leader);
+  color: var(--leader);
+}
+
+.btn-mark-b:not(:disabled) {
+  border-color: var(--follower);
+  color: var(--follower);
+}
+
 .timeline-track {
   position: relative;
-  height: 18px;
+  height: 22px;
   border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   border: 1px solid var(--border-strong);
@@ -836,6 +846,27 @@ select:focus-visible {
   border-left: 2px solid var(--leader);
   border-right: 2px solid var(--follower);
   pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.timeline-pin {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 4px;
+  color: #ffffff;
+  border-radius: 2px;
+}
+
+.timeline-pin-a {
+  background: var(--leader);
+}
+
+.timeline-pin-b {
+  background: var(--follower);
 }
 
 .timeline-playhead {

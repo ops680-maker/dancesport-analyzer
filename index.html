@@ -42,7 +42,7 @@
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23182230'/%3E%3Ccircle cx='12' cy='12' r='3' fill='%2338bdf8'/%3E%3Ccircle cx='20' cy='12' r='3' fill='%23fb7185'/%3E%3Cpath d='M12 15v9M20 15v9M12 18h8' stroke='%23f8fafc' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E"
   />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=20270101b" />
 </head>
 <body>
   <header class="site-header">
@@ -611,37 +611,40 @@
 
           <div id="live-timeline-box" class="live-timeline-box">
             <div class="timeline-head">
-              <span class="timeline-label">구간 분석 타임라인 (A~B)</span>
+              <span class="timeline-label">구간 분석 타임라인 (A 시작 ~ B 끝)</span>
               <span id="live-range-readout" class="time-readout">전체 00:00.0 ~ 00:00.0 (0.0초)</span>
               <div class="btn-group">
-                <button id="btn-mark-start" class="btn" type="button" disabled title="현재 재생 위치를 시작점(A)으로 지정">현재 → A</button>
-                <button id="btn-mark-end" class="btn" type="button" disabled title="현재 재생 위치를 종료점(B)으로 지정">현재 → B</button>
+                <button id="btn-mark-start" class="btn btn-mark-a" type="button" disabled title="현재 재생 위치를 분석 시작(A)으로 지정">A 시작 지정</button>
+                <button id="btn-mark-end" class="btn btn-mark-b" type="button" disabled title="현재 재생 위치를 분석 끝(B)으로 지정">B 끝 지정</button>
                 <button id="btn-range-reset" class="btn" type="button" disabled>전체 구간</button>
-                <button id="btn-analyze-range" class="btn btn-primary" type="button" disabled>▶ A~B 구간만 분석</button>
+                <button id="btn-analyze-range" class="btn btn-primary" type="button" disabled>▶ A~B 구간 분석</button>
               </div>
             </div>
             <div id="live-timeline-track" class="timeline-track" role="slider" aria-label="영상 타임라인 탐색" tabindex="0">
-              <div id="live-timeline-selection" class="timeline-selection"></div>
+              <div id="live-timeline-selection" class="timeline-selection">
+                <span class="timeline-pin timeline-pin-a">A</span>
+                <span class="timeline-pin timeline-pin-b">B</span>
+              </div>
               <div id="live-timeline-playhead" class="timeline-playhead"></div>
             </div>
             <div class="timeline-time-inputs">
               <label class="timeline-time-field">
-                <span>시작(A)</span>
-                <input id="live-time-start-input" class="field-input" type="text" value="00:00.0" placeholder="00:00.0 또는 초" aria-label="시작 시간(A)" disabled />
+                <span>A 시작</span>
+                <input id="live-time-start-input" class="field-input" type="text" value="00:00.0" placeholder="00:00.0 또는 초" aria-label="A 시작 시간" disabled />
               </label>
               <label class="timeline-time-field">
-                <span>종료(B)</span>
-                <input id="live-time-end-input" class="field-input" type="text" value="00:00.0" placeholder="00:15.0 또는 초" aria-label="종료 시간(B)" disabled />
+                <span>B 끝</span>
+                <input id="live-time-end-input" class="field-input" type="text" value="00:00.0" placeholder="00:15.0 또는 초" aria-label="B 끝 시간" disabled />
               </label>
               <button id="btn-apply-range" class="btn" type="button" disabled>시간 적용</button>
             </div>
             <div class="timeline-sliders">
               <label class="timeline-slider-field">
-                <span>A 위치</span>
+                <span>A 시작 조절</span>
                 <input id="live-range-start" type="range" min="0" max="1000" value="0" disabled />
               </label>
               <label class="timeline-slider-field">
-                <span>B 위치</span>
+                <span>B 끝 조절</span>
                 <input id="live-range-end" type="range" min="0" max="1000" value="1000" disabled />
               </label>
             </div>
@@ -1140,6 +1143,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=20270101b"></script>
 </body>
 </html>

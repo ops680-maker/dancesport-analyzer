@@ -2019,6 +2019,16 @@ btnAnalyzeRange?.addEventListener("click", () => {
   if (!btnLiveStart.disabled) btnLiveStart.click();
 });
 
+function initLiveTimelineRange() {
+  if (Number.isFinite(liveVideo.duration) && liveVideo.duration > 0) {
+    if (!liveRangeEndSec || liveRangeEndSec > liveVideo.duration) {
+      liveRangeStartSec = 0;
+      liveRangeEndSec = liveVideo.duration;
+    }
+  }
+  updateLiveTimelineUI();
+}
+
 liveVideo.addEventListener("loadedmetadata", () => {
   if (Number.isFinite(liveVideo.duration) && liveVideo.duration > 0) {
     liveRangeStartSec = 0;
@@ -2027,6 +2037,8 @@ liveVideo.addEventListener("loadedmetadata", () => {
   updateLiveTimelineUI();
   drawPoseOverlay([]);
 });
+liveVideo.addEventListener("durationchange", initLiveTimelineRange);
+liveVideo.addEventListener("canplay", initLiveTimelineRange);
 
 liveVideo.addEventListener("timeupdate", () => {
   const dur = Number.isFinite(liveVideo.duration) && liveVideo.duration > 0 ? liveVideo.duration : 0;
@@ -2065,14 +2077,22 @@ liveRangeEndInput?.addEventListener("input", () => {
 btnMarkStart?.addEventListener("click", () => {
   const dur = liveVideo.duration || 0;
   if (!dur) return;
-  liveRangeStartSec = Math.min(liveVideo.currentTime || 0, Math.max(0, liveRangeEndSec - 0.3));
+  const cur = Math.max(0, Math.min(liveVideo.currentTime || 0, Math.max(0, dur - 0.3)));
+  liveRangeStartSec = cur;
+  if (liveRangeEndSec <= liveRangeStartSec + 0.3) {
+    liveRangeEndSec = dur;
+  }
   updateLiveTimelineUI();
 });
 
 btnMarkEnd?.addEventListener("click", () => {
   const dur = liveVideo.duration || 0;
   if (!dur) return;
-  liveRangeEndSec = Math.max(liveVideo.currentTime || dur, Math.min(dur, liveRangeStartSec + 0.3));
+  const cur = Math.max(0.3, Math.min(liveVideo.currentTime || dur, dur));
+  liveRangeEndSec = cur;
+  if (liveRangeStartSec >= liveRangeEndSec - 0.3) {
+    liveRangeStartSec = 0;
+  }
   updateLiveTimelineUI();
 });
 
