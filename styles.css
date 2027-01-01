@@ -519,10 +519,49 @@ select:focus-visible {
   gap: var(--space-2);
 }
 
+.kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 .kpi-label {
   font-size: 0.78rem;
   font-weight: 500;
   color: var(--ink-muted);
+}
+
+.kpi-badge {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.kpi-badge.excellent {
+  background: var(--stability-soft);
+  color: var(--stability);
+}
+
+.kpi-badge.good {
+  background: var(--leader-soft);
+  color: var(--leader);
+}
+
+.kpi-badge.caution {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
+.kpi-badge.focus {
+  background: var(--follower-soft);
+  color: var(--follower);
 }
 
 .kpi-value {
@@ -546,9 +585,33 @@ select:focus-visible {
   color: var(--stability);
 }
 
+.kpi-value.caution {
+  color: #b45309;
+}
+
 .kpi-note {
   font-size: 0.76rem;
   color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.panel-spaced {
+  margin-bottom: var(--section-gap);
+}
+
+.bio-method-note {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-subtle);
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.bio-method-note strong {
+  color: var(--ink-primary);
 }
 
 /* Primary Workspace Grid */
@@ -1977,6 +2040,48 @@ select:focus-visible {
     --card-pad-sm: 14px;
     --section-gap: 20px;
     --grid-gap: 16px;
+  }
+  .header-inner {
+    min-height: 0;
+    padding: var(--space-2) var(--container-pad-x) 0;
+    gap: var(--space-1) var(--space-2);
+  }
+  .brand-block {
+    order: 1;
+    padding: 2px 0;
+  }
+  .brand-logo-img {
+    height: 28px;
+  }
+  .auth-bar {
+    order: 2;
+    margin-left: auto;
+    gap: 6px;
+  }
+  .role-badge {
+    padding: 3px 7px;
+    font-size: 0.7rem;
+  }
+  .auth-bar .btn {
+    padding: 5px 10px;
+    font-size: 0.76rem;
+  }
+  .nav-tabs {
+    order: 3;
+    flex: 1 0 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: var(--space-1);
+    border-top: 1px solid var(--border-hairline);
+    scrollbar-width: none;
+  }
+  .nav-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .nav-tab {
+    padding: 8px 10px 7px;
+    font-size: 0.8rem;
+    white-space: nowrap;
   }
   .subcorner-bar {
     grid-template-columns: 1fr;

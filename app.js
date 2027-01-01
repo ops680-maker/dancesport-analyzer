@@ -239,20 +239,104 @@ function buildCoachingFeedback(rows) {
       ];
 }
 
+function _metricBadgeHtml(label, tone) {
+  return `<span class="consult-rating ${tone}">${label}</span>`;
+}
+
 function renderSummaryTable(tbodyEl, rows) {
+  const lRiseAmp = rangeOf(validNums(rows, "leader_rise_fall_pct"));
+  const fRiseAmp = rangeOf(validNums(rows, "follower_rise_fall_pct"));
+  const lShTilt = meanOf(validNums(rows, "leader_shoulder_tilt_deg", true));
+  const fShTilt = meanOf(validNums(rows, "follower_shoulder_tilt_deg", true));
+
+  const lSpineVals = validNums(rows, "leader_spine_lean_deg");
+  const fSpineVals = validNums(rows, "follower_spine_lean_deg");
+  const lSpineMean = meanOf(lSpineVals);
+  const fSpineMean = meanOf(fSpineVals);
+  const lSpineSd = lSpineVals.length > 1 ? sampleStd(lSpineVals) : NaN;
+  const fSpineSd = fSpineVals.length > 1 ? sampleStd(fSpineVals) : NaN;
+
+  const lKnee = meanOf(validNums(rows, "leader_avg_knee_deg"));
+  const fKnee = meanOf(validNums(rows, "follower_avg_knee_deg"));
+  const lElbow = meanOf(validNums(rows, "leader_avg_elbow_deg"));
+  const fElbow = meanOf(validNums(rows, "follower_avg_elbow_deg"));
+  const lOpen = meanOf(validNums(rows, "leader_frame_open_ratio"));
+  const fOpen = meanOf(validNums(rows, "follower_frame_open_ratio"));
+  const lSpeed = meanOf(validNums(rows, "leader_com_speed_px_s"));
+  const fSpeed = meanOf(validNums(rows, "follower_com_speed_px_s"));
+
+  const distVals = pickNums(rows, ["couple_distance_px", "couple_center_dist_px"]);
+  const distMean = meanOf(distVals);
+  const distCv = distVals.length > 1 && distMean > 0 ? (sampleStd(distVals) / distMean) * 100 : NaN;
+  const syncMean = meanOf(validNums(rows, "rise_sync_diff_pct"));
+
+  const riseMax = Math.max(lRiseAmp || 0, fRiseAmp || 0);
+  const riseJudge = !Number.isFinite(lRiseAmp)
+    ? "--"
+    : riseMax >= 4.0
+    ? `${_metricBadgeHtml("우수", "excellent")} 진폭 ≥ 4%`
+    : riseMax >= 2.0
+    ? `${_metricBadgeHtml("양호", "good")} 진폭 2~4%`
+    : `${_metricBadgeHtml("주의", "caution")} 진폭 부족`;
+
+  const maxSpine = Math.max(Math.abs(lSpineMean || 0), Math.abs(fSpineMean || 0));
+  const spineJudge = !Number.isFinite(lSpineMean)
+    ? "--"
+    : maxSpine <= 6.0
+    ? `${_metricBadgeHtml("우수", "excellent")} ≤ 6° 안정`
+    : maxSpine <= 10.0
+    ? `${_metricBadgeHtml("양호", "good")} ≤ 10°`
+    : `${_metricBadgeHtml("주의", "caution")} 축 보정 권장`;
+
+  const kneeJudge = !Number.isFinite(lKnee)
+    ? "--"
+    : lKnee >= 135 && lKnee <= 165
+    ? `${_metricBadgeHtml("우수", "excellent")} 135°~165°`
+    : lKnee > 165
+    ? `${_metricBadgeHtml("주의", "caution")} 로어링 부족`
+    : `${_metricBadgeHtml("양호", "good")} 깊은 굴곡`;
+
+  const elbowJudge = !Number.isFinite(lElbow)
+    ? "--"
+    : lElbow >= 100 && lElbow <= 145
+    ? `${_metricBadgeHtml("우수", "excellent")} 100°~145°`
+    : `${_metricBadgeHtml("주의", "caution")} 100°~145° 권장`;
+
+  const distJudge = !Number.isFinite(distCv)
+    ? "--"
+    : distCv < 12
+    ? `${_metricBadgeHtml("우수", "excellent")} CV ${distCv.toFixed(1)}%`
+    : distCv < 25
+    ? `${_metricBadgeHtml("양호", "good")} CV ${distCv.toFixed(1)}%`
+    : `${_metricBadgeHtml("개선", "focus")} CV ${distCv.toFixed(1)}%`;
+
+  const syncJudge = !Number.isFinite(syncMean)
+    ? "--"
+    : syncMean <= 1.0
+    ? `${_metricBadgeHtml("우수", "excellent")} ≤ 1.0%`
+    : syncMean <= 2.5
+    ? `${_metricBadgeHtml("양호", "good")} ≤ 2.5%`
+    : `${_metricBadgeHtml("주의", "caution")} 리듬 편차`;
+
+  const fmtMeanSd = (m, sd, unit) =>
+    Number.isFinite(m)
+      ? `${m.toFixed(1)}${unit}${Number.isFinite(sd) ? ` (±${sd.toFixed(1)})` : ""}`
+      : "--";
+
   const metrics = [
-    ["Rise & Fall 진폭 (%)", fmt(rangeOf(validNums(rows, "leader_rise_fall_pct")), 2, "%"), fmt(rangeOf(validNums(rows, "follower_rise_fall_pct")), 2, "%")],
-    ["어깨 기울기 평균 (|°|)", fmt(meanOf(validNums(rows, "leader_shoulder_tilt_deg", true)), 2, "°"), fmt(meanOf(validNums(rows, "follower_shoulder_tilt_deg", true)), 2, "°")],
-    ["상체 축 기울기 평균 (°)", fmt(meanOf(validNums(rows, "leader_spine_lean_deg")), 2, "°"), fmt(meanOf(validNums(rows, "follower_spine_lean_deg")), 2, "°")],
-    ["무릎 굴곡 평균 (°)", fmt(meanOf(validNums(rows, "leader_avg_knee_deg")), 1, "°"), fmt(meanOf(validNums(rows, "follower_avg_knee_deg")), 1, "°")],
-    ["팔꿈치 홀드 각도 (°)", fmt(meanOf(validNums(rows, "leader_avg_elbow_deg")), 1, "°"), fmt(meanOf(validNums(rows, "follower_avg_elbow_deg")), 1, "°")],
-    ["프레임 확장 비율", fmt(meanOf(validNums(rows, "leader_frame_open_ratio")), 2, "x"), fmt(meanOf(validNums(rows, "follower_frame_open_ratio")), 2, "x")],
-    ["평균 이동 속도 (px/s)", fmt(meanOf(validNums(rows, "leader_com_speed_px_s")), 1, ""), fmt(meanOf(validNums(rows, "follower_com_speed_px_s")), 1, "")],
+    ["Rise & Fall 진폭 (%)", fmt(lRiseAmp, 2, "%"), fmt(fRiseAmp, 2, "%"), riseJudge],
+    ["상체 축 기울기 (평균±SD)", fmtMeanSd(lSpineMean, lSpineSd, "°"), fmtMeanSd(fSpineMean, fSpineSd, "°"), spineJudge],
+    ["어깨 기울기 (2D |°|)", fmt(lShTilt, 1, "°"), fmt(fShTilt, 1, "°"), `<span class="kpi-note">카메라 각도 영향</span>`],
+    ["무릎 굴곡 평균 (°)", fmt(lKnee, 1, "°"), fmt(fKnee, 1, "°"), kneeJudge],
+    ["팔꿈치 홀드 각도 (°)", fmt(lElbow, 1, "°"), fmt(fElbow, 1, "°"), elbowJudge],
+    ["프레임 확장 비율", fmt(lOpen, 2, "x"), fmt(fOpen, 2, "x"), `<span class="kpi-note">어깨폭 대비 팔폭</span>`],
+    ["평균 이동 속도 (px/s)", fmt(lSpeed, 1, ""), fmt(fSpeed, 1, ""), `<span class="kpi-note">Δ ${Number.isFinite(lSpeed) && Number.isFinite(fSpeed) ? Math.abs(lSpeed - fSpeed).toFixed(1) : "--"} px/s</span>`],
+    ["커플 중심거리 · 동기화", Number.isFinite(distMean) ? `${distMean.toFixed(0)} px` : "--", fmt(syncMean, 2, "% 오차"), `${distJudge} · ${syncJudge}`],
   ];
   tbodyEl.innerHTML = metrics
     .map(
-      ([label, lVal, fVal]) =>
-        `<tr><td>${label}</td><td class="num">${lVal}</td><td class="num">${fVal}</td></tr>`
+      ([label, lVal, fVal, judge]) =>
+        `<tr><td>${label}</td><td class="num">${lVal}</td><td class="num">${fVal}</td><td>${judge}</td></tr>`
     )
     .join("");
 }
@@ -279,7 +363,7 @@ function renderFeedbackList(listEl, notes) {
 // ============================================================================
 // Canvas 2D Telemetry Line Chart Renderer
 // ============================================================================
-function drawTelemetryChart(canvas, seriesList, currentIdx, yMin, yMax) {
+function drawTelemetryChart(canvas, seriesList, currentIdx, yMin, yMax, options = {}) {
   const dpr = window.devicePixelRatio || 1;
   const cssW = canvas.clientWidth || 540;
   const cssH = canvas.clientHeight || 112;
@@ -300,6 +384,19 @@ function drawTelemetryChart(canvas, seriesList, currentIdx, yMin, yMax) {
   const plotH = Math.max(10, cssH - padT - padB);
   const ySpan = Math.max(1e-6, yMax - yMin);
 
+  // Optional biomechanical ideal target band shading
+  if (Array.isArray(options.targetBand) && options.targetBand.length === 2) {
+    const [bLow, bHigh] = options.targetBand;
+    const clampedHigh = Math.max(yMin, Math.min(yMax, bHigh));
+    const clampedLow = Math.max(yMin, Math.min(yMax, bLow));
+    if (clampedHigh > clampedLow) {
+      const yTop = padT + plotH - ((clampedHigh - yMin) / ySpan) * plotH;
+      const yBot = padT + plotH - ((clampedLow - yMin) / ySpan) * plotH;
+      ctx.fillStyle = "rgba(21, 111, 69, 0.08)";
+      ctx.fillRect(padL, yTop, plotW, Math.max(1, yBot - yTop));
+    }
+  }
+
   // Horizontal gridlines & labels
   ctx.font = '10px "JetBrains Mono", monospace';
   ctx.fillStyle = COLORS.axis;
@@ -314,6 +411,18 @@ function drawTelemetryChart(canvas, seriesList, currentIdx, yMin, yMax) {
     ctx.stroke();
     const tickVal = yMin + frac * (yMax - yMin);
     ctx.fillText(tickVal.toFixed(0), 4, gy + 3.5);
+  }
+
+  // Optional zero reference line
+  if (options.zeroLine && yMin < 0 && yMax > 0) {
+    const zy = padT + plotH - ((0 - yMin) / ySpan) * plotH;
+    ctx.beginPath();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = "rgba(24, 24, 27, 0.25)";
+    ctx.moveTo(padL, zy);
+    ctx.lineTo(padL + plotW, zy);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
 
   const totalN = seriesList.length ? seriesList[0].data.length : 0;
@@ -1233,7 +1342,8 @@ function redrawDemoCharts() {
     ],
     idx,
     -riseLim,
-    riseLim
+    riseLim,
+    { zeroLine: true }
   );
   drawTelemetryChart(
     demoChartTilt,
@@ -1243,7 +1353,8 @@ function redrawDemoCharts() {
     ],
     idx,
     -tiltLim,
-    tiltLim
+    tiltLim,
+    { targetBand: [-8, 8], zeroLine: true }
   );
   drawTelemetryChart(
     demoChartKnee,
@@ -1254,7 +1365,8 @@ function redrawDemoCharts() {
     ],
     idx,
     40,
-    185
+    185,
+    { targetBand: [135, 165] }
   );
 
   document.getElementById("demo-val-rise-l").textContent = `L: ${fmt(row.leader_rise_fall_pct, 1, "%")}`;
@@ -1293,9 +1405,12 @@ demoVideo.addEventListener("timeupdate", () => {
   redrawDemoCharts();
 });
 
-// Source & speed buttons
+// Source, frame-step & speed buttons
 const btnSrcDashboard = document.getElementById("btn-src-dashboard");
 const btnSrcRaw = document.getElementById("btn-src-raw");
+const btnStepPrev = document.getElementById("btn-step-prev");
+const btnStepNext = document.getElementById("btn-step-next");
+const btnSpeedQuarter = document.getElementById("btn-speed-quarter");
 const btnSpeedHalf = document.getElementById("btn-speed-half");
 const btnSpeedNormal = document.getElementById("btn-speed-normal");
 
@@ -1322,16 +1437,32 @@ btnSrcRaw.addEventListener("click", () =>
   switchDemoSource("./waltz_sample.mp4", btnSrcRaw, btnSrcDashboard)
 );
 
-btnSpeedHalf.addEventListener("click", () => {
-  demoVideo.playbackRate = 0.5;
-  btnSpeedHalf.classList.add("active");
-  btnSpeedNormal.classList.remove("active");
-});
-btnSpeedNormal.addEventListener("click", () => {
-  demoVideo.playbackRate = 1.0;
-  btnSpeedNormal.classList.add("active");
-  btnSpeedHalf.classList.remove("active");
-});
+function setDemoSpeed(rate, activeBtn) {
+  demoVideo.playbackRate = rate;
+  [btnSpeedQuarter, btnSpeedHalf, btnSpeedNormal].forEach((b) => {
+    if (!b) return;
+    b.classList.toggle("active", b === activeBtn);
+    b.classList.toggle("btn-toggle", b === activeBtn);
+  });
+}
+
+btnSpeedQuarter?.addEventListener("click", () => setDemoSpeed(0.25, btnSpeedQuarter));
+btnSpeedHalf.addEventListener("click", () => setDemoSpeed(0.5, btnSpeedHalf));
+btnSpeedNormal.addEventListener("click", () => setDemoSpeed(1.0, btnSpeedNormal));
+
+function stepDemoFrame(delta) {
+  if (!demoRows.length) return;
+  demoVideo.pause();
+  demoFrameIdx = Math.max(0, Math.min(demoRows.length - 1, demoFrameIdx + delta));
+  const targetSec = demoRows[demoFrameIdx].time_sec || 0;
+  if (Number.isFinite(demoVideo.duration) && demoVideo.duration > 0) {
+    demoVideo.currentTime = Math.min(demoVideo.duration, targetSec);
+  }
+  redrawDemoCharts();
+}
+
+btnStepPrev?.addEventListener("click", () => stepDemoFrame(-1));
+btnStepNext?.addEventListener("click", () => stepDemoFrame(1));
 
 const btnTogglePdf = document.getElementById("btn-toggle-pdf");
 const pdfPreviewWrap = document.getElementById("pdf-preview-wrap");
@@ -1344,6 +1475,13 @@ btnTogglePdf.addEventListener("click", () => {
   }
 });
 
+function _applyKpiBadge(badgeId, text, tone) {
+  const el = document.getElementById(badgeId);
+  if (!el) return;
+  el.textContent = text;
+  el.className = `kpi-badge ${tone}`;
+}
+
 async function loadDemoData() {
   try {
     const res = await fetch("./analysis_output/3_biomechanics.csv");
@@ -1351,26 +1489,78 @@ async function loadDemoData() {
     const csvText = await res.text();
     demoRows = parseCSV(csvText);
 
-    document.getElementById("demo-kpi-stability").textContent = fmt(
-      meanOf(validNums(demoRows, "frame_stability_score")),
-      1,
-      " 점"
-    );
-    document.getElementById("demo-kpi-tilt").textContent = fmt(
-      meanOf(validNums(demoRows, "leader_shoulder_tilt_deg", true)),
-      1,
-      "°"
-    );
-    document.getElementById("demo-kpi-knee").textContent = fmt(
-      meanOf(validNums(demoRows, "leader_avg_knee_deg")),
-      1,
-      "°"
-    );
-    document.getElementById("demo-kpi-sync").textContent = fmt(
-      meanOf(validNums(demoRows, "rise_sync_diff_pct")),
-      2,
-      " %"
-    );
+    const stabMean = meanOf(validNums(demoRows, "frame_stability_score"));
+    const lSpine = meanOf(validNums(demoRows, "leader_spine_lean_deg"));
+    const fSpine = meanOf(validNums(demoRows, "follower_spine_lean_deg"));
+    const lKnee = meanOf(validNums(demoRows, "leader_avg_knee_deg"));
+    const fKnee = meanOf(validNums(demoRows, "follower_avg_knee_deg"));
+    const syncMean = meanOf(validNums(demoRows, "rise_sync_diff_pct"));
+
+    // 1. Frame Stability
+    const stabEl = document.getElementById("demo-kpi-stability");
+    stabEl.textContent = fmt(stabMean, 1, " 점");
+    if (Number.isFinite(stabMean)) {
+      if (stabMean >= 80) {
+        stabEl.className = "kpi-value stability";
+        _applyKpiBadge("demo-kpi-stability-badge", "우수", "excellent");
+      } else if (stabMean >= 65) {
+        stabEl.className = "kpi-value leader";
+        _applyKpiBadge("demo-kpi-stability-badge", "양호", "good");
+      } else {
+        stabEl.className = "kpi-value caution";
+        _applyKpiBadge("demo-kpi-stability-badge", "주의", "caution");
+      }
+    }
+
+    // 2. Spine Lean (L / F) — immune to oblique 2D shoulder foreshortening
+    const tiltEl = document.getElementById("demo-kpi-tilt");
+    tiltEl.textContent = Number.isFinite(lSpine) ? `${lSpine.toFixed(1)}° / ${fmt(fSpine, 1, "°")}` : "--";
+    const maxSpine = Math.max(Math.abs(lSpine || 0), Math.abs(fSpine || 0));
+    if (Number.isFinite(lSpine)) {
+      if (maxSpine <= 6.0) {
+        _applyKpiBadge("demo-kpi-tilt-badge", "축 안정", "excellent");
+      } else if (maxSpine <= 10.0) {
+        _applyKpiBadge("demo-kpi-tilt-badge", "양호", "good");
+      } else {
+        _applyKpiBadge("demo-kpi-tilt-badge", "보정 권장", "caution");
+      }
+      const tiltNote = document.getElementById("demo-kpi-tilt-note");
+      if (tiltNote) tiltNote.textContent = `L ${lSpine.toFixed(1)}° · F ${fmt(fSpine, 1, "°")} (권장 ≤ 8°)`;
+    }
+
+    // 3. Knee Flexion Drive (L / F)
+    const kneeEl = document.getElementById("demo-kpi-knee");
+    kneeEl.textContent = Number.isFinite(lKnee) ? `${lKnee.toFixed(1)}° / ${fmt(fKnee, 1, "°")}` : "--";
+    if (Number.isFinite(lKnee)) {
+      if (lKnee >= 135 && lKnee <= 165) {
+        kneeEl.className = "kpi-value stability";
+        _applyKpiBadge("demo-kpi-knee-badge", "적정 탄성", "excellent");
+      } else if (lKnee > 165) {
+        kneeEl.className = "kpi-value caution";
+        _applyKpiBadge("demo-kpi-knee-badge", "로어링 부족", "caution");
+      } else {
+        kneeEl.className = "kpi-value leader";
+        _applyKpiBadge("demo-kpi-knee-badge", "깊은 굴곡", "good");
+      }
+      const kneeNote = document.getElementById("demo-kpi-knee-note");
+      if (kneeNote) kneeNote.textContent = `권장 135°~165° · L/F 차 ${Number.isFinite(fKnee) ? Math.abs(lKnee - fKnee).toFixed(1) : "--"}°`;
+    }
+
+    // 4. Couple Rise Sync Error (semantic color based on actual performance)
+    const syncEl = document.getElementById("demo-kpi-sync");
+    syncEl.textContent = fmt(syncMean, 2, " %");
+    if (Number.isFinite(syncMean)) {
+      if (syncMean <= 1.0) {
+        syncEl.className = "kpi-value stability";
+        _applyKpiBadge("demo-kpi-sync-badge", "동기화 우수", "excellent");
+      } else if (syncMean <= 2.5) {
+        syncEl.className = "kpi-value leader";
+        _applyKpiBadge("demo-kpi-sync-badge", "양호", "good");
+      } else {
+        syncEl.className = "kpi-value follower";
+        _applyKpiBadge("demo-kpi-sync-badge", "편차 주의", "focus");
+      }
+    }
 
     renderSummaryTable(document.getElementById("demo-summary-tbody"), demoRows);
     renderFeedbackList(document.getElementById("demo-feedback-list"), buildCoachingFeedback(demoRows));
@@ -3319,7 +3509,8 @@ function createAnalysisNarrationCorner(cfg) {
 
   function renderAll() {
     if (!currentRows.length) return;
-    const danceKey = (wdsfDanceSelect?.value || "Waltz").trim();
+    const danceSel = cfg.danceSelectId ? document.getElementById(cfg.danceSelectId) : null;
+    const danceKey = (danceSel?.value || wdsfDanceSelect?.value || "Waltz").trim();
     const coupleId = (wdsfCoupleInput?.value || "C-001").trim() || "C-001";
     const style = styleSel?.value || "judge";
 
@@ -3371,7 +3562,7 @@ function createAnalysisNarrationCorner(cfg) {
       narrList.innerHTML = cues
         .map(
           (c, i) => `
-          <li class="narr-cue-item" data-cue-idx="${i}">
+          <li class="narr-cue-item" data-cue-idx="${i}" tabindex="0" role="button" aria-label="${c.title} (${c.timeLabel}) 해설 재생">
             <div class="narr-cue-head">
               <span class="narr-cue-title">${c.title}</span>
               <span class="narr-cue-time">${c.timeLabel}</span>
@@ -3382,9 +3573,16 @@ function createAnalysisNarrationCorner(cfg) {
         .join("");
 
       narrList.querySelectorAll(".narr-cue-item").forEach((item) => {
-        item.addEventListener("click", () => {
+        const triggerCue = () => {
           const i = Number(item.dataset.cueIdx);
           speakQueueFrom(i, true);
+        };
+        item.addEventListener("click", triggerCue);
+        item.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            triggerCue();
+          }
         });
       });
     }
@@ -3510,6 +3708,7 @@ const demoAnalysisCorner = createAnalysisNarrationCorner({
 
 const liveAnalysisCorner = createAnalysisNarrationCorner({
   prefix: "live",
+  danceSelectId: "live-dance-select",
   segGridId: "live-segment-grid",
   narrListId: "live-narr-list",
   consultSheetId: "live-consult-sheet",
@@ -3527,6 +3726,11 @@ const liveAnalysisCorner = createAnalysisNarrationCorner({
   tagId: "live-narr-tag",
   captionId: "live-narr-caption",
   videoId: "live-video",
+});
+
+const liveDanceSelect = document.getElementById("live-dance-select");
+liveDanceSelect?.addEventListener("change", () => {
+  if (liveRows.length) liveAnalysisCorner.update(liveRows);
 });
 
 // Keep demo judge narration synced when dance or couple changes in WDSF panel
