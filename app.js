@@ -372,30 +372,679 @@ function drawTelemetryChart(canvas, seriesList, currentIdx, yMin, yMax) {
 }
 
 // ============================================================================
-// Tab Switching
+// Role-Based Auth & Sub-Admin Phone Approval System
+//   - Guest (비로그인): Tab 1 (샘플 분석 대시보드) 전용
+//   - Master Admin (정관리자): 전체 탭 + Tab 4 (정관리자 관리: 부관리자 전화번호 승인/차단/삭제)
+//   - Sub-Admin (부관리자): 정관리자가 전화번호를 승인(approved)한 경우에만 로그인 및 본 프로그램 이용 가능
+// ============================================================================
+const AUTH_STORE_KEY = "dancesport_auth_store_v1";
+const AUTH_SESSION_KEY = "dancesport_auth_session_v1";
+
+function escapeHtmlAuth(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function normalizePhone(raw) {
+  return String(raw ?? "").replace(/\D/g, "");
+}
+
+function formatPhone(raw) {
+  const d = normalizePhone(raw);
+  if (d.length === 11) return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
+  if (d.length === 10) {
+    if (d.startsWith("02")) return `${d.slice(0, 2)}-${d.slice(2, 6)}-${d.slice(6)}`;
+    return `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
+  }
+  return String(raw ?? "").trim();
+}
+
+function getDefaultAuthStore() {
+  return {
+    master: {
+      id: "admin",
+      name: "정관리자",
+      phone: "01000000000",
+      pin: "1234",
+    },
+    subAdmins: [],
+  };
+}
+
+function loadAuthStore() {
+  try {
+    const raw = localStorage.getItem(AUTH_STORE_KEY);
+    if (!raw) {
+      const def = getDefaultAuthStore();
+      localStorage.setItem(AUTH_STORE_KEY, JSON.stringify(def));
+      return def;
+    }
+    const parsed = JSON.parse(raw);
+    const def = getDefaultAuthStore();
+    return {
+      master: {
+        id: parsed?.master?.id || def.master.id,
+        name: parsed?.master?.name || def.master.name,
+        phone: normalizePhone(parsed?.master?.phone || def.master.phone) || def.master.phone,
+        pin: String(parsed?.master?.pin || def.master.pin),
+      },
+      subAdmins: Array.isArray(parsed?.subAdmins) ? parsed.subAdmins : [],
+    };
+  } catch {
+    return getDefaultAuthStore();
+  }
+}
+
+function saveAuthStore(store) {
+  localStorage.setItem(AUTH_STORE_KEY, JSON.stringify(store));
+}
+
+function loadSession() {
+  try {
+    const raw = localStorage.getItem(AUTH_SESSION_KEY);
+    if (!raw) return null;
+    const sess = JSON.parse(raw);
+    if (!sess || !sess.role) return null;
+    // Re-verify sub-admin approval status in case master revoked/deleted it
+    if (sess.role === "sub") {
+      const store = loadAuthStore();
+      const found = store.subAdmins.find(
+        (u) => normalizePhone(u.phone) === normalizePhone(sess.phone) && u.status === "approved"
+      );
+      if (!found) {
+        localStorage.removeItem(AUTH_SESSION_KEY);
+        return null;
+      }
+      return { role: "sub", name: found.name, phone: found.phone };
+    }
+    if (sess.role === "master") {
+      const store = loadAuthStore();
+      return { role: "master", name: store.master.name, phone: store.master.phone };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSession(sess) {
+  if (!sess) {
+    localStorage.removeItem(AUTH_SESSION_KEY);
+  } else {
+    localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(sess));
+  }
+}
+
+let currentSession = loadSession();
+let pendingTargetTab = null;
+let pendingDeepLinkCallback = null;
+
+function isAuthorized() {
+  currentSession = loadSession();
+  return Boolean(currentSession && (currentSession.role === "master" || currentSession.role === "sub"));
+}
+
+function isMaster() {
+  currentSession = loadSession();
+  return Boolean(currentSession && currentSession.role === "master");
+}
+
+function showInlineMsg(el, text, type = "error") {
+  if (!el) return;
+  if (!text) {
+    el.textContent = "";
+    el.className = "auth-msg hidden";
+    return;
+  }
+  el.textContent = text;
+  el.className = `auth-msg ${type}`;
+}
+
+// ============================================================================
+// Tab Switching (Auth-Gated)
 // ============================================================================
 const tabButtons = document.querySelectorAll(".nav-tab");
 const tabPanels = {
   demo: document.getElementById("panel-demo"),
   live: document.getElementById("panel-live"),
   csv: document.getElementById("panel-csv"),
+  admin: document.getElementById("panel-admin"),
 };
+
+function activateTab(target) {
+  if (!tabPanels[target]) return;
+  if (target === "admin" && !isMaster()) {
+    openAuthModal("master", "정관리자 계정으로 로그인해야 전체 관리 화면에 접근할 수 있습니다.");
+    return;
+  }
+  if ((target === "live" || target === "csv") && !isAuthorized()) {
+    pendingTargetTab = target;
+    openAuthModal(
+      "sub",
+      "브라우저 분석 AI 코칭 요약 및 내 영상 전문 심판위원 동작 해설·나레이션은 정관리자 또는 전화번호 승인된 부관리자 로그인 후 이용할 수 있습니다."
+    );
+    return;
+  }
+
+  tabButtons.forEach((b) => {
+    const active = b.dataset.tab === target;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", String(active));
+  });
+  Object.entries(tabPanels).forEach(([key, el]) => {
+    if (el) el.classList.toggle("active", key === target);
+  });
+
+  if (target === "demo" && typeof redrawDemoCharts === "function") redrawDemoCharts();
+  if (target === "live" && typeof redrawLiveCharts === "function") redrawLiveCharts();
+  if (target === "csv" && typeof redrawCsvCharts === "function") redrawCsvCharts();
+  if (target === "admin") renderAdminPanel();
+}
 
 tabButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
-    const target = btn.dataset.tab;
-    tabButtons.forEach((b) => {
-      const active = b.dataset.tab === target;
-      b.classList.toggle("active", active);
-      b.setAttribute("aria-selected", String(active));
-    });
-    Object.entries(tabPanels).forEach(([key, el]) => {
-      el.classList.toggle("active", key === target);
-    });
-    if (target === "demo") redrawDemoCharts();
-    if (target === "live") redrawLiveCharts();
-    if (target === "csv") redrawCsvCharts();
+    activateTab(btn.dataset.tab);
   });
+});
+
+// ============================================================================
+// Auth Modal & Master Admin UI Controls
+// ============================================================================
+const authModal = document.getElementById("auth-modal");
+const authModalMsg = document.getElementById("auth-modal-msg");
+const authRoleBadge = document.getElementById("auth-role-badge");
+const btnOpenAuth = document.getElementById("btn-open-auth");
+const btnBannerLogin = document.getElementById("btn-banner-login");
+const btnLogout = document.getElementById("btn-logout");
+const sampleModeBanner = document.getElementById("sample-mode-banner");
+const tabBtnLive = document.getElementById("tab-btn-live");
+const tabBtnCsv = document.getElementById("tab-btn-csv");
+const tabBtnAdmin = document.getElementById("tab-btn-admin");
+const adminPendingBadge = document.getElementById("admin-pending-badge");
+
+const authModeTabs = document.querySelectorAll(".modal-tab[data-auth-mode]");
+const formLoginMaster = document.getElementById("form-login-master");
+const formLoginSub = document.getElementById("form-login-sub");
+const formApplySub = document.getElementById("form-apply-sub");
+
+function setAuthModalMode(mode) {
+  authModeTabs.forEach((t) => t.classList.toggle("active", t.dataset.authMode === mode));
+  formLoginMaster?.classList.toggle("hidden", mode !== "master");
+  formLoginSub?.classList.toggle("hidden", mode !== "sub");
+  formApplySub?.classList.toggle("hidden", mode !== "apply");
+}
+
+function openAuthModal(defaultMode = "master", noticeMsg = "") {
+  setAuthModalMode(defaultMode);
+  if (noticeMsg) {
+    showInlineMsg(authModalMsg, noticeMsg, "error");
+  } else {
+    showInlineMsg(authModalMsg, "");
+  }
+  authModal?.classList.remove("hidden");
+}
+
+function closeAuthModal() {
+  authModal?.classList.add("hidden");
+  showInlineMsg(authModalMsg, "");
+}
+
+function updateAuthUI() {
+  currentSession = loadSession();
+  const store = loadAuthStore();
+  const pendingCount = store.subAdmins.filter((u) => u.status === "pending").length;
+  const authed = Boolean(currentSession);
+  const master = currentSession?.role === "master";
+
+  if (authRoleBadge) {
+    authRoleBadge.classList.remove("master", "sub");
+    if (master) {
+      authRoleBadge.textContent = `정관리자 · ${currentSession.name}`;
+      authRoleBadge.classList.add("master");
+    } else if (authed) {
+      authRoleBadge.textContent = `부관리자 · ${currentSession.name} (${formatPhone(currentSession.phone)})`;
+      authRoleBadge.classList.add("sub");
+    } else {
+      authRoleBadge.textContent = "샘플 모드";
+    }
+  }
+
+  btnOpenAuth?.classList.toggle("hidden", authed);
+  btnLogout?.classList.toggle("hidden", !authed);
+  sampleModeBanner?.classList.toggle("hidden", authed);
+
+  if (tabBtnLive) {
+    tabBtnLive.classList.toggle("locked", !authed);
+    tabBtnLive.textContent = authed ? "내 영상 AI 분석 · 해설" : "🔒 내 영상 AI 분석 · 해설";
+  }
+  if (tabBtnCsv) {
+    tabBtnCsv.classList.toggle("locked", !authed);
+    tabBtnCsv.textContent = authed ? "로컬 CSV 리포트 뷰어" : "🔒 로컬 CSV 리포트 뷰어";
+  }
+  if (tabBtnAdmin) {
+    tabBtnAdmin.classList.toggle("hidden", !master);
+  }
+  if (adminPendingBadge) {
+    adminPendingBadge.textContent = String(pendingCount);
+    adminPendingBadge.classList.toggle("hidden", !master || pendingCount === 0);
+  }
+
+  // If logged out or revoked while viewing a protected tab, return to demo tab
+  const activeTabBtn = document.querySelector(".nav-tab.active");
+  const activeTabKey = activeTabBtn?.dataset.tab || "demo";
+  if ((activeTabKey === "live" || activeTabKey === "csv") && !authed) {
+    activateTab("demo");
+  } else if (activeTabKey === "admin" && !master) {
+    activateTab("demo");
+  }
+
+  if (master) {
+    renderAdminPanel();
+  }
+}
+
+function renderAdminPanel() {
+  const store = loadAuthStore();
+  const list = store.subAdmins;
+  const total = list.length;
+  const pending = list.filter((u) => u.status === "pending").length;
+  const approved = list.filter((u) => u.status === "approved").length;
+  const rejected = list.filter((u) => u.status === "rejected").length;
+
+  const setTxt = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(val);
+  };
+  setTxt("admin-kpi-total", total);
+  setTxt("admin-kpi-pending", pending);
+  setTxt("admin-kpi-approved", approved);
+  setTxt("admin-kpi-rejected", rejected);
+
+  if (adminPendingBadge) {
+    adminPendingBadge.textContent = String(pending);
+    adminPendingBadge.classList.toggle("hidden", !isMaster() || pending === 0);
+  }
+
+  const masterPhoneInput = document.getElementById("master-edit-phone");
+  const masterNameInput = document.getElementById("master-edit-name");
+  if (masterPhoneInput && !masterPhoneInput.value) {
+    masterPhoneInput.value = formatPhone(store.master.phone);
+  }
+  if (masterNameInput && !masterNameInput.value) {
+    masterNameInput.value = store.master.name;
+  }
+
+  const tbody = document.getElementById("admin-sub-tbody");
+  if (!tbody) return;
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="6">등록되거나 승인 신청된 부관리자가 없습니다.</td></tr>';
+    return;
+  }
+
+  const statusMeta = {
+    pending: { label: "승인 대기", cls: "pending" },
+    approved: { label: "승인 완료", cls: "approved" },
+    rejected: { label: "차단 / 거절", cls: "rejected" },
+  };
+
+  // Sort pending first, then approved, then rejected
+  const order = { pending: 0, approved: 1, rejected: 2 };
+  const sorted = [...list].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
+
+  tbody.innerHTML = sorted
+    .map((u) => {
+      const meta = statusMeta[u.status] || statusMeta.pending;
+      const dateStr = u.createdAt ? new Date(u.createdAt).toLocaleString("ko-KR") : "-";
+      const phoneDisp = formatPhone(u.phone);
+      const approveBtn =
+        u.status !== "approved"
+          ? `<button class="btn btn-primary" type="button" data-admin-action="approve" data-phone="${escapeHtmlAuth(u.phone)}">승인</button>`
+          : "";
+      const rejectBtn =
+        u.status !== "rejected"
+          ? `<button class="btn" type="button" data-admin-action="reject" data-phone="${escapeHtmlAuth(u.phone)}">차단</button>`
+          : "";
+      const deleteBtn = `<button class="btn" type="button" data-admin-action="delete" data-phone="${escapeHtmlAuth(u.phone)}">삭제</button>`;
+
+      return `<tr>
+        <td><strong>${escapeHtmlAuth(u.name)}</strong></td>
+        <td><code>${escapeHtmlAuth(phoneDisp)}</code></td>
+        <td>${escapeHtmlAuth(u.memo || "-")}</td>
+        <td>${escapeHtmlAuth(dateStr)}</td>
+        <td><span class="status-pill ${meta.cls}">${meta.label}</span></td>
+        <td><div class="btn-group">${approveBtn}${rejectBtn}${deleteBtn}</div></td>
+      </tr>`;
+    })
+    .join("");
+}
+
+function handlePostLoginRedirect(defaultTab = "live") {
+  closeAuthModal();
+  updateAuthUI();
+  const nextTab = pendingTargetTab || defaultTab;
+  pendingTargetTab = null;
+  activateTab(nextTab);
+  if (typeof pendingDeepLinkCallback === "function") {
+    const cb = pendingDeepLinkCallback;
+    pendingDeepLinkCallback = null;
+    cb();
+  }
+}
+
+// Modal open/close & tab switches
+btnOpenAuth?.addEventListener("click", () => openAuthModal("master"));
+btnBannerLogin?.addEventListener("click", () => openAuthModal("sub"));
+document.getElementById("btn-close-auth")?.addEventListener("click", closeAuthModal);
+authModal?.addEventListener("click", (e) => {
+  if (e.target === authModal) closeAuthModal();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && authModal && !authModal.classList.contains("hidden")) {
+    closeAuthModal();
+  }
+});
+
+authModeTabs.forEach((t) => {
+  t.addEventListener("click", () => {
+    setAuthModalMode(t.dataset.authMode);
+    showInlineMsg(authModalMsg, "");
+  });
+});
+
+// 1. Master Admin Login
+formLoginMaster?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const idOrPhone = (document.getElementById("login-master-id")?.value || "").trim();
+  const pin = (document.getElementById("login-master-pin")?.value || "").trim();
+  const store = loadAuthStore();
+
+  const normInputPhone = normalizePhone(idOrPhone);
+  const idMatch =
+    idOrPhone.toLowerCase() === store.master.id.toLowerCase() ||
+    (normInputPhone.length >= 9 && normInputPhone === normalizePhone(store.master.phone));
+
+  if (!idMatch || pin !== store.master.pin) {
+    showInlineMsg(authModalMsg, "정관리자 아이디(또는 전화번호)와 비밀번호가 일치하지 않습니다.", "error");
+    return;
+  }
+
+  saveSession({ role: "master", name: store.master.name, phone: store.master.phone });
+  formLoginMaster.reset();
+  handlePostLoginRedirect("live");
+});
+
+// 2. Sub-Admin Login (Approved Phone Only)
+formLoginSub?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const phone = normalizePhone(document.getElementById("login-sub-phone")?.value || "");
+  const pin = (document.getElementById("login-sub-pin")?.value || "").trim();
+
+  if (phone.length < 9) {
+    showInlineMsg(authModalMsg, "올바른 전화번호(숫자 9자리 이상)를 입력해 주세요.", "error");
+    return;
+  }
+
+  const store = loadAuthStore();
+  const user = store.subAdmins.find((u) => normalizePhone(u.phone) === phone);
+  if (!user) {
+    showInlineMsg(
+      authModalMsg,
+      "등록되지 않은 전화번호입니다. 먼저 [부관리자 신청] 탭에서 전화번호 승인 신청을 진행해 주세요.",
+      "error"
+    );
+    return;
+  }
+
+  if (user.status === "pending") {
+    showInlineMsg(
+      authModalMsg,
+      "정관리자의 전화번호 승인 대기 중입니다. 승인 완료 후 로그인해 주세요.",
+      "error"
+    );
+    return;
+  }
+
+  if (user.status === "rejected") {
+    showInlineMsg(
+      authModalMsg,
+      "정관리자에 의해 승인이 거절(차단)된 전화번호입니다. 정관리자에게 문의해 주세요.",
+      "error"
+    );
+    return;
+  }
+
+  if (String(user.pin) !== pin) {
+    showInlineMsg(authModalMsg, "비밀번호(PIN)가 일치하지 않습니다.", "error");
+    return;
+  }
+
+  saveSession({ role: "sub", name: user.name, phone: user.phone });
+  formLoginSub.reset();
+  handlePostLoginRedirect("live");
+});
+
+// 3. Sub-Admin Registration Request
+formApplySub?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = (document.getElementById("apply-sub-name")?.value || "").trim();
+  const phone = normalizePhone(document.getElementById("apply-sub-phone")?.value || "");
+  const pin = (document.getElementById("apply-sub-pin")?.value || "").trim();
+  const memo = (document.getElementById("apply-sub-memo")?.value || "").trim();
+
+  if (!name) {
+    showInlineMsg(authModalMsg, "이름을 입력해 주세요.", "error");
+    return;
+  }
+  if (phone.length < 9) {
+    showInlineMsg(authModalMsg, "올바른 전화번호(숫자 9자리 이상)를 입력해 주세요.", "error");
+    return;
+  }
+  if (pin.length < 4) {
+    showInlineMsg(authModalMsg, "비밀번호(PIN)는 4자리 이상 입력해 주세요.", "error");
+    return;
+  }
+
+  const store = loadAuthStore();
+  if (phone === normalizePhone(store.master.phone)) {
+    showInlineMsg(authModalMsg, "정관리자 전화번호는 부관리자로 신청할 수 없습니다.", "error");
+    return;
+  }
+
+  const existing = store.subAdmins.find((u) => normalizePhone(u.phone) === phone);
+  if (existing) {
+    if (existing.status === "approved") {
+      showInlineMsg(authModalMsg, "이미 승인된 전화번호입니다. [부관리자 로그인] 탭에서 로그인해 주세요.", "success");
+    } else if (existing.status === "pending") {
+      showInlineMsg(authModalMsg, "이미 승인 대기 중인 전화번호입니다. 정관리자 승인을 기다려 주세요.", "error");
+    } else {
+      showInlineMsg(authModalMsg, "차단된 전화번호입니다. 정관리자에게 재승인을 요청해 주세요.", "error");
+    }
+    return;
+  }
+
+  store.subAdmins.push({
+    id: `sub_${Date.now()}`,
+    name,
+    phone,
+    pin,
+    memo,
+    status: "pending",
+    createdAt: new Date().toISOString(),
+    approvedAt: null,
+  });
+  saveAuthStore(store);
+  formApplySub.reset();
+  showInlineMsg(
+    authModalMsg,
+    `${name} (${formatPhone(phone)}) 부관리자 신청이 접수되었습니다. 정관리자가 전화번호를 승인하면 로그인할 수 있습니다.`,
+    "success"
+  );
+});
+
+// Logout
+btnLogout?.addEventListener("click", () => {
+  saveSession(null);
+  if (typeof stopCamera === "function") stopCamera(true);
+  if (typeof window.speechSynthesis !== "undefined") {
+    window.speechSynthesis.cancel();
+  }
+  updateAuthUI();
+  activateTab("demo");
+});
+
+// Master Admin Panel: Direct Add (Instant Approve)
+document.getElementById("admin-direct-add-form")?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!isMaster()) return;
+  const msgEl = document.getElementById("admin-add-msg");
+  const name = (document.getElementById("admin-add-name")?.value || "").trim();
+  const phone = normalizePhone(document.getElementById("admin-add-phone")?.value || "");
+  const pin = (document.getElementById("admin-add-pin")?.value || "").trim();
+  const memo = (document.getElementById("admin-add-memo")?.value || "").trim();
+
+  if (!name || phone.length < 9 || pin.length < 4) {
+    showInlineMsg(msgEl, "이름, 올바른 전화번호(9자리 이상), 4자리 이상 비밀번호를 입력해 주세요.", "error");
+    return;
+  }
+
+  const store = loadAuthStore();
+  const existing = store.subAdmins.find((u) => normalizePhone(u.phone) === phone);
+  if (existing) {
+    existing.name = name;
+    existing.pin = pin;
+    existing.memo = memo;
+    existing.status = "approved";
+    existing.approvedAt = new Date().toISOString();
+    showInlineMsg(msgEl, `${name} (${formatPhone(phone)}) 정보를 업데이트하고 즉시 승인했습니다.`, "success");
+  } else {
+    store.subAdmins.push({
+      id: `sub_${Date.now()}`,
+      name,
+      phone,
+      pin,
+      memo,
+      status: "approved",
+      createdAt: new Date().toISOString(),
+      approvedAt: new Date().toISOString(),
+    });
+    showInlineMsg(msgEl, `${name} (${formatPhone(phone)}) 부관리자를 즉시 승인 등록했습니다.`, "success");
+  }
+
+  saveAuthStore(store);
+  e.target.reset();
+  renderAdminPanel();
+});
+
+// Master Admin Panel: Table Action Buttons (Approve / Reject / Delete)
+document.getElementById("admin-sub-tbody")?.addEventListener("click", (e) => {
+  if (!isMaster()) return;
+  const btn = e.target.closest("button[data-admin-action]");
+  if (!btn) return;
+  const action = btn.dataset.adminAction;
+  const phone = normalizePhone(btn.dataset.phone);
+  const store = loadAuthStore();
+  const idx = store.subAdmins.findIndex((u) => normalizePhone(u.phone) === phone);
+  if (idx === -1) return;
+
+  if (action === "approve") {
+    store.subAdmins[idx].status = "approved";
+    store.subAdmins[idx].approvedAt = new Date().toISOString();
+  } else if (action === "reject") {
+    store.subAdmins[idx].status = "rejected";
+  } else if (action === "delete") {
+    store.subAdmins.splice(idx, 1);
+  }
+
+  saveAuthStore(store);
+  renderAdminPanel();
+});
+
+// Master Admin Panel: Update Master Credentials
+document.getElementById("admin-master-creds-form")?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!isMaster()) return;
+  const msgEl = document.getElementById("admin-master-msg");
+  const phone = normalizePhone(document.getElementById("master-edit-phone")?.value || "");
+  const pin = (document.getElementById("master-edit-pin")?.value || "").trim();
+  const pin2 = (document.getElementById("master-edit-pin2")?.value || "").trim();
+  const name = (document.getElementById("master-edit-name")?.value || "").trim();
+
+  if (phone.length < 9) {
+    showInlineMsg(msgEl, "올바른 정관리자 전화번호를 입력해 주세요.", "error");
+    return;
+  }
+  if (pin.length < 4 || pin !== pin2) {
+    showInlineMsg(msgEl, "새 비밀번호가 4자리 이상이며 확인 입력과 동일해야 합니다.", "error");
+    return;
+  }
+  if (!name) {
+    showInlineMsg(msgEl, "정관리자 표기명을 입력해 주세요.", "error");
+    return;
+  }
+
+  const store = loadAuthStore();
+  store.master.phone = phone;
+  store.master.pin = pin;
+  store.master.name = name;
+  saveAuthStore(store);
+  saveSession({ role: "master", name, phone });
+
+  const pinEl = document.getElementById("master-edit-pin");
+  const pin2El = document.getElementById("master-edit-pin2");
+  if (pinEl) pinEl.value = "";
+  if (pin2El) pin2El.value = "";
+
+  updateAuthUI();
+  showInlineMsg(msgEl, "정관리자 계정 정보가 저장되었습니다.", "success");
+});
+
+// Master Admin Panel: Backup / Restore JSON
+document.getElementById("btn-admin-export-json")?.addEventListener("click", () => {
+  if (!isMaster()) return;
+  const store = loadAuthStore();
+  const blob = new Blob([JSON.stringify(store, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `dancesport_admin_backup_${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+const adminImportInput = document.getElementById("admin-import-input");
+document.getElementById("btn-admin-import-json")?.addEventListener("click", () => {
+  if (!isMaster()) return;
+  adminImportInput?.click();
+});
+
+adminImportInput?.addEventListener("change", async (e) => {
+  if (!isMaster()) return;
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const msgEl = document.getElementById("admin-add-msg");
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    if (!parsed || !Array.isArray(parsed.subAdmins)) {
+      throw new Error("올바른 백업 JSON 형식이 아닙니다.");
+    }
+    const current = loadAuthStore();
+    const nextStore = {
+      master: parsed.master?.pin ? parsed.master : current.master,
+      subAdmins: parsed.subAdmins,
+    };
+    saveAuthStore(nextStore);
+    renderAdminPanel();
+    showInlineMsg(msgEl, `승인 목록 ${nextStore.subAdmins.length}건을 복원했습니다.`, "success");
+  } catch (err) {
+    showInlineMsg(msgEl, `복원 실패: ${err.message}`, "error");
+  } finally {
+    adminImportInput.value = "";
+  }
 });
 
 // ============================================================================
@@ -2280,18 +2929,43 @@ window.addEventListener("resize", () => {
   redrawCsvCharts();
 });
 
-// Initialize Demo Tab & Support ?video=<URL> / ?csv=<URL> Deep Links
+// Initialize Auth UI, Demo Tab & Auth-Gated ?video=<URL> / ?csv=<URL> Deep Links
+updateAuthUI();
 loadDemoData();
 
 const initParams = new URLSearchParams(window.location.search);
 const paramVideo = initParams.get("video");
 const paramCsv = initParams.get("csv");
 if (paramVideo) {
-  document.getElementById("tab-btn-live")?.click();
-  if (liveUrlInput) liveUrlInput.value = paramVideo;
-  loadLiveVideoFromUrl(paramVideo);
+  const runVideoDeepLink = () => {
+    if (liveUrlInput) liveUrlInput.value = paramVideo;
+    loadLiveVideoFromUrl(paramVideo);
+  };
+  if (isAuthorized()) {
+    activateTab("live");
+    runVideoDeepLink();
+  } else {
+    pendingTargetTab = "live";
+    pendingDeepLinkCallback = runVideoDeepLink;
+    openAuthModal(
+      "sub",
+      "외부 영상 분석 링크를 열려면 정관리자 또는 전화번호 승인된 부관리자로 로그인해 주세요."
+    );
+  }
 } else if (paramCsv) {
-  document.getElementById("tab-btn-csv")?.click();
-  if (csvUrlInput) csvUrlInput.value = paramCsv;
-  loadCsvFromUrl(paramCsv);
+  const runCsvDeepLink = () => {
+    if (csvUrlInput) csvUrlInput.value = paramCsv;
+    loadCsvFromUrl(paramCsv);
+  };
+  if (isAuthorized()) {
+    activateTab("csv");
+    runCsvDeepLink();
+  } else {
+    pendingTargetTab = "csv";
+    pendingDeepLinkCallback = runCsvDeepLink;
+    openAuthModal(
+      "sub",
+      "외부 CSV 리포트 링크를 열려면 정관리자 또는 전화번호 승인된 부관리자로 로그인해 주세요."
+    );
+  }
 }

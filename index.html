@@ -30,19 +30,35 @@
       </div>
       <nav class="nav-tabs" role="tablist" aria-label="분석 모드 전환">
         <button id="tab-btn-demo" class="nav-tab active" role="tab" aria-selected="true" data-tab="demo">
-          데모 분석 대시보드
+          샘플 분석 대시보드
         </button>
-        <button id="tab-btn-live" class="nav-tab" role="tab" aria-selected="false" data-tab="live">
-          내 영상 AI 포즈 테스트
+        <button id="tab-btn-live" class="nav-tab locked" role="tab" aria-selected="false" data-tab="live">
+          🔒 내 영상 AI 분석 · 해설
         </button>
-        <button id="tab-btn-csv" class="nav-tab" role="tab" aria-selected="false" data-tab="csv">
-          로컬 CSV 리포트 뷰어
+        <button id="tab-btn-csv" class="nav-tab locked" role="tab" aria-selected="false" data-tab="csv">
+          🔒 로컬 CSV 리포트 뷰어
+        </button>
+        <button id="tab-btn-admin" class="nav-tab hidden" role="tab" aria-selected="false" data-tab="admin">
+          정관리자 관리<span id="admin-pending-badge" class="pending-pill hidden">0</span>
         </button>
       </nav>
+      <div class="auth-bar">
+        <span id="auth-role-badge" class="role-badge">샘플 모드</span>
+        <button id="btn-open-auth" class="btn btn-primary" type="button">관리자 로그인</button>
+        <button id="btn-logout" class="btn hidden" type="button">로그아웃</button>
+      </div>
     </div>
   </header>
 
   <main class="main-container">
+    <div id="sample-mode-banner" class="sample-notice-bar">
+      <span>
+        현재 <strong>샘플 열람 모드</strong>입니다. <strong>브라우저 분석 AI 코칭 요약</strong> 및
+        <strong>내 영상 전문 심판위원 동작 해설 · 나레이션</strong>은 정관리자 또는 전화번호 승인을 받은 부관리자 로그인 후 이용할 수 있습니다.
+      </span>
+      <button id="btn-banner-login" class="btn btn-primary" type="button">관리자 로그인 / 부관리자 신청</button>
+    </div>
+
     <!-- ================================================================ -->
     <!-- TAB 1: Preloaded 6-Stage Python Pipeline Demo Dashboard          -->
     <!-- ================================================================ -->
@@ -643,7 +659,201 @@
         </div>
       </div>
     </section>
+
+    <!-- ================================================================ -->
+    <!-- TAB 4: Master Admin Panel (Sub-Admin Phone Approval & Security)  -->
+    <!-- ================================================================ -->
+    <section id="panel-admin" class="tab-panel" role="tabpanel">
+      <div class="page-intro">
+        <div>
+          <h2>정관리자 전체 관리 · 부관리자 전화번호 승인</h2>
+          <p>
+            부관리자의 전화번호 신청을 승인·차단·삭제할 수 있습니다. 승인된 전화번호만 본 프로그램의 내 영상 AI 분석, 브라우저 분석 AI 코칭 요약, 전문 심판위원 동작 해설·나레이션을 사용할 수 있습니다.
+          </p>
+        </div>
+        <div class="btn-group">
+          <button id="btn-admin-export-json" class="btn" type="button">승인 목록 백업(JSON)</button>
+          <button id="btn-admin-import-json" class="btn" type="button">승인 목록 복원</button>
+          <input id="admin-import-input" type="file" accept="application/json,.json" hidden />
+        </div>
+      </div>
+
+      <div class="kpi-strip">
+        <article class="kpi-card">
+          <span class="kpi-label">전체 부관리자</span>
+          <span id="admin-kpi-total" class="kpi-value">0</span>
+          <span class="kpi-note">등록·신청 누적</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">전화번호 승인 대기</span>
+          <span id="admin-kpi-pending" class="kpi-value follower">0</span>
+          <span class="kpi-note">정관리자 승인 필요</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">승인 완료 (사용 가능)</span>
+          <span id="admin-kpi-approved" class="kpi-value stability">0</span>
+          <span class="kpi-note">본 프로그램 이용 허용</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">차단 / 거절</span>
+          <span id="admin-kpi-rejected" class="kpi-value">0</span>
+          <span class="kpi-note">로그인 제한 번호</span>
+        </article>
+      </div>
+
+      <div class="surface-panel" style="margin-bottom: 22px;">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title">부관리자 전화번호 직접 등록 (즉시 승인)</h3>
+            <span class="panel-subtitle">정관리자가 전화번호와 초기 비밀번호를 입력하면 즉시 승인된 부관리자로 등록됩니다.</span>
+          </div>
+        </div>
+        <form id="admin-direct-add-form" class="admin-form-grid">
+          <div class="form-field">
+            <label for="admin-add-name">부관리자 이름</label>
+            <input id="admin-add-name" type="text" placeholder="홍길동 코치" required />
+          </div>
+          <div class="form-field">
+            <label for="admin-add-phone">전화번호</label>
+            <input id="admin-add-phone" type="tel" placeholder="010-1234-5678" required />
+          </div>
+          <div class="form-field">
+            <label for="admin-add-pin">초기 비밀번호(PIN)</label>
+            <input id="admin-add-pin" type="password" placeholder="4자리 이상" minlength="4" required />
+          </div>
+          <div class="form-field">
+            <label for="admin-add-memo">소속 / 메모</label>
+            <input id="admin-add-memo" type="text" placeholder="예: 서울 스탠다드 심사위원" />
+          </div>
+          <button class="btn btn-primary" type="submit">전화번호 승인 등록</button>
+        </form>
+        <div id="admin-add-msg" class="auth-msg hidden" style="margin-top: 12px;"></div>
+      </div>
+
+      <div class="surface-panel" style="margin-bottom: 22px;">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title">부관리자 전화번호 승인 관리 목록</h3>
+            <span class="panel-subtitle">부관리자가 로그인 화면에서 신청한 번호가 이곳에 표시됩니다. [승인] 버튼을 누르면 즉시 사용 가능합니다.</span>
+          </div>
+        </div>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>이름</th>
+              <th>전화번호</th>
+              <th>소속 / 메모</th>
+              <th>신청일시</th>
+              <th>승인 상태</th>
+              <th>관리</th>
+            </tr>
+          </thead>
+          <tbody id="admin-sub-tbody">
+            <tr><td colspan="6">등록된 부관리자가 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="surface-panel">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title">정관리자 계정 보안 설정</h3>
+            <span class="panel-subtitle">정관리자 전화번호 및 비밀번호를 변경할 수 있습니다. (브라우저 로컬 저장소 기준)</span>
+          </div>
+        </div>
+        <form id="admin-master-creds-form" class="admin-form-grid">
+          <div class="form-field">
+            <label for="master-edit-phone">정관리자 전화번호</label>
+            <input id="master-edit-phone" type="tel" required />
+          </div>
+          <div class="form-field">
+            <label for="master-edit-pin">새 비밀번호(PIN)</label>
+            <input id="master-edit-pin" type="password" placeholder="4자리 이상" minlength="4" required />
+          </div>
+          <div class="form-field">
+            <label for="master-edit-pin2">새 비밀번호 확인</label>
+            <input id="master-edit-pin2" type="password" placeholder="동일하게 입력" minlength="4" required />
+          </div>
+          <div class="form-field">
+            <label for="master-edit-name">정관리자 표기명</label>
+            <input id="master-edit-name" type="text" required />
+          </div>
+          <button class="btn btn-primary" type="submit">정관리자 정보 저장</button>
+        </form>
+        <div id="admin-master-msg" class="auth-msg hidden" style="margin-top: 12px;"></div>
+      </div>
+    </section>
   </main>
+
+  <!-- ================================================================ -->
+  <!-- Role-Based Login & Sub-Admin Phone Approval Request Modal        -->
+  <!-- ================================================================ -->
+  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="auth-modal-title">관리자 로그인 · 부관리자 승인 신청</h3>
+        <button id="btn-close-auth" class="modal-close" type="button" aria-label="닫기">&times;</button>
+      </div>
+
+      <div class="modal-tabs" role="tablist">
+        <button id="auth-tab-master" class="modal-tab active" type="button" data-auth-mode="master">정관리자 로그인</button>
+        <button id="auth-tab-sub" class="modal-tab" type="button" data-auth-mode="sub">부관리자 로그인</button>
+        <button id="auth-tab-apply" class="modal-tab" type="button" data-auth-mode="apply">부관리자 신청</button>
+      </div>
+
+      <div id="auth-modal-msg" class="auth-msg hidden" style="margin-bottom: 12px;"></div>
+
+      <!-- 1. Master Admin Login -->
+      <form id="form-login-master" class="auth-form">
+        <div class="form-field">
+          <label for="login-master-id">정관리자 아이디 또는 전화번호</label>
+          <input id="login-master-id" type="text" placeholder="admin 또는 010-0000-0000" required />
+        </div>
+        <div class="form-field">
+          <label for="login-master-pin">비밀번호(PIN)</label>
+          <input id="login-master-pin" type="password" placeholder="비밀번호 입력" required />
+        </div>
+        <button class="btn btn-primary" type="submit">정관리자로 로그인</button>
+        <p class="auth-hint">초기 정관리자 기본값: <code>admin</code> (또는 <code>010-0000-0000</code>) / 비밀번호 <code>1234</code> — 로그인 후 [정관리자 관리] 탭에서 즉시 변경하세요.</p>
+      </form>
+
+      <!-- 2. Sub-Admin Login (Phone Approved Only) -->
+      <form id="form-login-sub" class="auth-form hidden">
+        <div class="form-field">
+          <label for="login-sub-phone">승인된 부관리자 전화번호</label>
+          <input id="login-sub-phone" type="tel" placeholder="010-1234-5678" required />
+        </div>
+        <div class="form-field">
+          <label for="login-sub-pin">비밀번호(PIN)</label>
+          <input id="login-sub-pin" type="password" placeholder="신청 시 설정한 비밀번호" required />
+        </div>
+        <button class="btn btn-primary" type="submit">부관리자로 로그인</button>
+        <p class="auth-hint">정관리자가 전화번호를 <strong>승인</strong>한 경우에만 본 프로그램(내 영상 AI 분석·코칭 요약·심판위원 해설)에 로그인할 수 있습니다.</p>
+      </form>
+
+      <!-- 3. Sub-Admin Registration Request -->
+      <form id="form-apply-sub" class="auth-form hidden">
+        <div class="form-field">
+          <label for="apply-sub-name">이름</label>
+          <input id="apply-sub-name" type="text" placeholder="예: 김민수 심판위원" required />
+        </div>
+        <div class="form-field">
+          <label for="apply-sub-phone">승인받을 전화번호</label>
+          <input id="apply-sub-phone" type="tel" placeholder="010-1234-5678" required />
+        </div>
+        <div class="form-field">
+          <label for="apply-sub-pin">사용할 비밀번호(PIN, 4자리 이상)</label>
+          <input id="apply-sub-pin" type="password" placeholder="4자리 이상" minlength="4" required />
+        </div>
+        <div class="form-field">
+          <label for="apply-sub-memo">소속 / 신청 메모 (선택)</label>
+          <input id="apply-sub-memo" type="text" placeholder="예: 대한댄스스포츠연맹 코치" />
+        </div>
+        <button class="btn btn-primary" type="submit">전화번호 승인 신청하기</button>
+        <p class="auth-hint">신청 후 정관리자가 [정관리자 관리] 탭에서 전화번호를 승인하면 [부관리자 로그인]으로 입장할 수 있습니다.</p>
+      </form>
+    </div>
+  </div>
 
   <footer class="site-footer">
     <span>Dancesport Analyzer · Python 6-Stage ML Pipeline + Vercel Interactive Web Tester</span>
