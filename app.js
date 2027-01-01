@@ -1585,6 +1585,7 @@ const btnLivePick = document.getElementById("btn-live-pick");
 const liveVideoInput = document.getElementById("live-video-input");
 const btnLiveStart = document.getElementById("btn-live-start");
 const btnLiveStop = document.getElementById("btn-live-stop");
+const btnLiveViewResults = document.getElementById("btn-live-view-results");
 const btnLiveUseSample = document.getElementById("btn-live-use-sample");
 const btnLiveExportCsv = document.getElementById("btn-live-export-csv");
 const liveDropzone = document.getElementById("live-dropzone");
@@ -2948,6 +2949,7 @@ btnLiveStart.addEventListener("click", async () => {
     btnLiveStart.disabled = true;
     btnLiveStop.disabled = false;
     btnLiveExportCsv.disabled = true;
+    if (btnLiveViewResults) btnLiveViewResults.disabled = true;
     if (btnLiveExportVideo) btnLiveExportVideo.disabled = true;
     liveRows = [];
     liveBaseComL = null;
@@ -3006,9 +3008,10 @@ btnLiveStart.addEventListener("click", async () => {
         btnLiveStart.disabled = false;
         btnLiveStop.disabled = true;
         btnLiveExportCsv.disabled = liveRows.length === 0;
+        if (btnLiveViewResults) btnLiveViewResults.disabled = liveRows.length === 0;
         liveProgressFill.style.width = "100%";
         liveStatusText.textContent = chkRecordOverlay?.checked
-          ? `구간 분석${rangeTag} 및 영상 녹화 완료: 총 ${liveRows.length} 프레임 (상단 [분석 영상 저장] · [분석 CSV 다운로드] 및 아래 심판 해설 나레이션 이용 가능)`
+          ? `구간 분석${rangeTag} 및 영상 녹화 완료: 총 ${liveRows.length} 프레임 (상단 [해설 결과 보기] · [분석 영상 저장] · [분석 CSV 다운로드] 이용 가능)`
           : `구간 분석${rangeTag} 완료: 총 ${liveRows.length} 프레임 생체역학 지표 추출 완료`;
         renderFeedbackList(document.getElementById("live-feedback-list"), buildCoachingFeedback(liveRows));
         if (typeof liveAnalysisCorner !== "undefined") liveAnalysisCorner.update(liveRows);
@@ -3068,6 +3071,7 @@ btnLiveStart.addEventListener("click", async () => {
         });
 
         if (btnLiveSwap) btnLiveSwap.disabled = false;
+        if (btnLiveViewResults && btnLiveViewResults.disabled) btnLiveViewResults.disabled = false;
         drawCompositeOverlayFrame(liveRows.length, curTimeSec, stab);
 
         liveFrameReadout.textContent = `분석 프레임: ${liveRows.length} (${curTimeSec.toFixed(2)}s)`;
@@ -3100,12 +3104,25 @@ btnLiveStop.addEventListener("click", () => {
   btnLiveStart.disabled = false;
   btnLiveStop.disabled = true;
   btnLiveExportCsv.disabled = liveRows.length === 0;
-  liveStatusText.textContent = `분석 중지 및 완료 (${liveRows.length} 프레임 수집됨 — 아래 AI 코칭 요약·심판 해설 나레이션 및 CSV 다운로드 이용 가능)`;
+  if (btnLiveViewResults) btnLiveViewResults.disabled = liveRows.length === 0;
+  liveStatusText.textContent = `분석 중지 및 완료 (${liveRows.length} 프레임 수집됨 — 상단 [해설 결과 보기] 또는 아래 심판 해설·CSV 다운로드 이용 가능)`;
   if (liveRows.length) {
     redrawLiveCharts();
     renderFeedbackList(document.getElementById("live-feedback-list"), buildCoachingFeedback(liveRows));
     if (typeof liveAnalysisCorner !== "undefined") liveAnalysisCorner.update(liveRows);
   }
+});
+
+btnLiveViewResults?.addEventListener("click", () => {
+  if (liveRunning) {
+    btnLiveStop.click();
+  }
+  if (!liveRows.length) return;
+  if (typeof liveAnalysisCorner !== "undefined") liveAnalysisCorner.update(liveRows);
+  const narrTabBtn = document.getElementById("btn-live-corner-narration");
+  narrTabBtn?.click();
+  const targetEl = document.getElementById("live-corner-narration") || document.getElementById("live-narration-panel");
+  targetEl?.scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
 btnLiveExportCsv.addEventListener("click", () => {
