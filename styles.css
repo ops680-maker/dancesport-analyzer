@@ -801,29 +801,26 @@ select:focus-visible {
   gap: var(--space-2);
 }
 
-.precision-role {
-  font-size: 0.78rem;
-  font-weight: 700;
-  min-width: 108px;
+.path-guide-note {
+  font-size: 0.76rem;
+  color: var(--ink-secondary);
 }
 
-.precision-role.leader {
+.btn-path {
+  padding: 6px 12px;
+  font-size: 0.8rem;
+}
+
+.btn-path.leader.has-points:not(.active) {
+  background: var(--leader-soft);
+  border-color: var(--leader);
   color: var(--leader);
 }
 
-.precision-role.follower {
+.btn-path.follower.has-points:not(.active) {
+  background: var(--follower-soft);
+  border-color: var(--follower);
   color: var(--follower);
-}
-
-.btn-zone {
-  padding: 5px 10px;
-  font-size: 0.78rem;
-}
-
-.btn-zone.done {
-  background: var(--stability-soft);
-  border-color: var(--stability);
-  color: var(--stability);
 }
 
 .target-hint-bar {

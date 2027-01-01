@@ -117,17 +117,11 @@ export class DancerTracker {
     const k = Number.isFinite(aspect) && aspect > 0 ? aspect : 1;
     this.slots[slotIndex] = {
       center: { x: normX * k, y: normY },
-      upper: null,
-      middle: null,
-      lower: null,
       torso: 0.16,
-      bodySpan: null,
       vel: { x: 0, y: 0 },
       color: seedColor ? [...seedColor] : null,
       anchorColor: seedColor ? [...seedColor] : null,
-      zoneColors: null,
-      anchorZoneColors: null,
-      precision: false,
+      path: null,
       t,
       manual: true,
     };
@@ -135,58 +129,37 @@ export class DancerTracker {
   }
 
   /**
-   * Seeds 3-zone (상/중/하) precision anchors for tighter multi-couple tracking.
-   * @param zones {{ top?: {x,y,color}, mid?: {x,y,color}, bot?: {x,y,color} }}
+   * Seeds a time-ordered movement trajectory path (동선 키프레임) for a dancer.
+   * @param keyframes Array<{ t: number, x: number, y: number, color?: number[]|null }>
    */
-  seedPrecisionAnchors(slotIndex, zones, aspect, t = 0) {
-    if (slotIndex !== 0 && slotIndex !== 1 || !zones) return;
+  seedPath(slotIndex, keyframes, aspect) {
+    if ((slotIndex !== 0 && slotIndex !== 1) || !Array.isArray(keyframes) || !keyframes.length) return;
     const k = Number.isFinite(aspect) && aspect > 0 ? aspect : 1;
-    const toIsoPt = (p) => (p ? { x: p.x * k, y: p.y } : null);
-    const upper = toIsoPt(zones.top);
-    const middle = toIsoPt(zones.mid);
-    const lower = toIsoPt(zones.bot);
-    const validPts = [upper, middle, lower].filter(Boolean);
-    if (!validPts.length) return;
+    const sorted = [...keyframes]
+      .filter((p) => Number.isFinite(p.t) && Number.isFinite(p.x) && Number.isFinite(p.y))
+      .sort((a, b) => a.t - b.t)
+      .map((p) => ({
+        t: p.t,
+        x: p.x * k,
+        y: p.y,
+        color: p.color ? [...p.color] : null,
+      }));
+    if (!sorted.length) return;
 
-    const center =
-      upper && middle
-        ? mid(upper, middle)
-        : middle || upper || lower;
-    const torso =
-      upper && middle
-        ? Math.max(0.06, dist(upper, middle))
-        : upper && lower
-        ? Math.max(0.06, dist(upper, lower) * 0.5)
-        : 0.16;
-    const bodySpan =
-      upper && lower
-        ? Math.max(torso * 1.4, dist(upper, lower))
-        : middle && lower
-        ? Math.max(torso * 1.4, dist(middle, lower) * 2.0)
-        : null;
+    const validColors = sorted.map((p) => p.color).filter(Boolean);
+    const meanColor = validColors.length
+      ? [0, 1, 2].map((ch) => validColors.reduce((s, c) => s + c[ch], 0) / validColors.length)
+      : null;
 
-    const zColors = [
-      zones.top?.color ? [...zones.top.color] : null,
-      zones.mid?.color ? [...zones.mid.color] : null,
-      zones.bot?.color ? [...zones.bot.color] : null,
-    ];
-    const hasZoneColor = zColors.some(Boolean);
-    const fallbackColor = zones.mid?.color || zones.top?.color || zones.bot?.color || null;
-
+    const first = sorted[0];
     this.slots[slotIndex] = {
-      center,
-      upper,
-      middle,
-      lower,
-      torso,
-      bodySpan,
+      center: { x: first.x, y: first.y },
+      torso: 0.16,
       vel: { x: 0, y: 0 },
-      color: fallbackColor ? [...fallbackColor] : null,
-      anchorColor: fallbackColor ? [...fallbackColor] : null,
-      zoneColors: hasZoneColor ? zColors.map((c) => (c ? [...c] : null)) : null,
-      anchorZoneColors: hasZoneColor ? zColors.map((c) => (c ? [...c] : null)) : null,
-      precision: validPts.length >= 2,
-      t,
+      color: meanColor ? [...meanColor] : null,
+      anchorColor: meanColor ? [...meanColor] : null,
+      path: sorted,
+      t: first.t,
       manual: true,
     };
     this.lockedSlots[slotIndex] = true;
@@ -197,72 +170,80 @@ export class DancerTracker {
     this.lockedSlots.reverse();
   }
 
-  _predictedShift(slot, t) {
-    const gap = Math.max(0, t - slot.t);
-    const lead = Math.min(gap, 0.10) * Math.exp(-gap * 2.5);
-    return { dx: slot.vel.x * lead, dy: slot.vel.y * lead };
+  _samplePath(path, t) {
+    if (!Array.isArray(path) || !path.length) return null;
+    if (path.length === 1 || t <= path[0].t) {
+      return { x: path[0].x, y: path[0].y, nearKey: Math.abs(t - path[0].t) };
+    }
+    const last = path[path.length - 1];
+    if (t >= last.t) {
+      return { x: last.x, y: last.y, nearKey: Math.abs(t - last.t) };
+    }
+    for (let i = 0; i < path.length - 1; i++) {
+      const a = path[i];
+      const b = path[i + 1];
+      if (t >= a.t && t <= b.t) {
+        const span = Math.max(1e-5, b.t - a.t);
+        const f = (t - a.t) / span;
+        return {
+          x: a.x + (b.x - a.x) * f,
+          y: a.y + (b.y - a.y) * f,
+          nearKey: Math.min(t - a.t, b.t - t),
+        };
+      }
+    }
+    return { x: last.x, y: last.y, nearKey: Math.abs(t - last.t) };
   }
 
   _predictedCenter(slot, t) {
-    const { dx, dy } = this._predictedShift(slot, t);
-    return { x: slot.center.x + dx, y: slot.center.y + dy };
+    const gap = Math.max(0, t - slot.t);
+    const lead = Math.min(gap, 0.10) * Math.exp(-gap * 2.5);
+    const kin = {
+      x: slot.center.x + slot.vel.x * lead,
+      y: slot.center.y + slot.vel.y * lead,
+    };
+    const guide = this._samplePath(slot.path, t);
+    if (!guide) return kin;
+    // When manual/occluded/near keyframe, pull strongly toward the user's movement path
+    if (slot.manual || gap > 0.18) return { x: guide.x, y: guide.y };
+    const wGuide = guide.nearKey < 0.35 ? 0.55 : 0.35;
+    return {
+      x: kin.x * (1 - wGuide) + guide.x * wGuide,
+      y: kin.y * (1 - wGuide) + guide.y * wGuide,
+    };
   }
 
   _slotColorDist(slot, obs) {
-    // Prefer 3-zone (상/중/하) costume matching when available
-    if (obs.zoneColors && (slot.anchorZoneColors || slot.zoneColors)) {
-      const dAnchorZ = multiZoneColorDistance(slot.anchorZoneColors, obs.zoneColors);
-      const dEmaZ = multiZoneColorDistance(slot.zoneColors, obs.zoneColors);
-      if (dAnchorZ !== null && dEmaZ !== null) return 0.68 * dAnchorZ + 0.32 * dEmaZ;
-      if (dAnchorZ !== null || dEmaZ !== null) return dAnchorZ ?? dEmaZ;
-    }
     const dAnchor = colorDistance(slot.anchorColor, obs.color);
     const dEma = colorDistance(slot.color, obs.color);
     if (dAnchor !== null && dEma !== null) return 0.65 * dAnchor + 0.35 * dEma;
     return dAnchor ?? dEma;
   }
 
-  _zonePosDist(slot, obs, t) {
-    const { dx, dy } = this._predictedShift(slot, t);
-    const pairs = [
-      [slot.upper, obs.upper],
-      [slot.middle, obs.middle],
-      [slot.lower, obs.lower],
-    ];
-    let sum = 0;
-    let cnt = 0;
-    for (const [sp, op] of pairs) {
-      if (sp && op) {
-        sum += dist({ x: sp.x + dx, y: sp.y + dy }, op);
-        cnt++;
-      }
-    }
-    return cnt >= 2 ? sum / cnt : dist(this._predictedCenter(slot, t), obs.center);
-  }
-
   _withinGate(slot, obs, t, partnerSlot = null) {
     const gap = Math.max(0, t - slot.t);
     const refTorso = Math.max(slot.torso, obs.torso, 0.11);
 
-    // Body-scale gate for precision 3-point tracking (rejects distant tiny couples or giant foreground people)
-    if (slot.bodySpan && obs.bodySpan) {
-      const ratio = obs.bodySpan / slot.bodySpan;
-      if (ratio < 0.45 || ratio > 2.2) return false;
-    }
-
     // Hard costume color gate prevents jumping to a differently dressed passing couple
     const cDist = this._slotColorDist(slot, obs);
-    const colorGate = slot.precision ? 0.36 : MAX_COLOR_GATE;
-    if (cDist !== null && cDist > colorGate) return false;
+    if (cDist !== null && cDist > MAX_COLOR_GATE) return false;
+
+    const guide = this._samplePath(slot.path, t);
+    if (guide) {
+      // Path-guided spatial corridor: stay within 2.4 torso lengths of the drawn movement path
+      const pathErr = dist(guide, obs.center);
+      if (pathErr <= refTorso * 2.4) return true;
+      // If far off the drawn movement path, reject other couples/spectators immediately
+      if (pathErr > refTorso * 3.2) return false;
+    }
 
     const maxTorsoRatio = slot.manual ? 2.2 : Math.min(3.2, 1.85 + gap * 1.15);
-    const posErr = this._zonePosDist(slot, obs, t);
-    if (posErr <= refTorso * maxTorsoRatio) return true;
+    if (dist(this._predictedCenter(slot, t), obs.center) <= refTorso * maxTorsoRatio) return true;
 
-    // Partner-assisted reacquisition: if occluded behind partner during a turn, allow reacquiring right beside partner
+    // Partner-assisted reacquisition after a brief occlusion behind partner
     if (partnerSlot && t - partnerSlot.t < 0.25 && gap > 0.08) {
       const nearPartner = dist(partnerSlot.center, obs.center) <= refTorso * 2.0;
-      if (nearPartner && (cDist === null || cDist <= colorGate * 0.85)) return true;
+      if (nearPartner && (cDist === null || cDist <= MAX_COLOR_GATE * 0.85)) return true;
     }
     return false;
   }
@@ -270,13 +251,13 @@ export class DancerTracker {
   cost(slot, obs, t) {
     const gap = Math.max(0, t - slot.t);
     const trust = slot.manual ? 2.0 : 1 / (1 + 1.8 * gap);
-    const posErr = this._zonePosDist(slot, obs, t);
+    const refTorso = Math.max(slot.torso, obs.torso, 0.1);
     const position =
-      Math.min(MAX_POSITION_COST, posErr / Math.max(slot.torso, obs.torso, 0.1)) * trust;
+      Math.min(MAX_POSITION_COST, dist(this._predictedCenter(slot, t), obs.center) / refTorso) * trust;
+    const guide = this._samplePath(slot.path, t);
+    const pathCost = guide ? Math.min(MAX_POSITION_COST, dist(guide, obs.center) / refTorso) * 1.6 : 0;
     const cDist = this._slotColorDist(slot, obs);
-    const scalePenalty =
-      slot.bodySpan && obs.bodySpan ? Math.min(1.0, Math.abs(Math.log(obs.bodySpan / slot.bodySpan))) * 1.2 : 0;
-    return position + (cDist ?? 0) * COLOR_WEIGHT + scalePenalty;
+    return position + pathCost + (cDist ?? 0) * COLOR_WEIGHT;
   }
 
   /**
@@ -409,20 +390,13 @@ export class DancerTracker {
   updated(prev, obs, t, apart) {
     if (!prev || prev.manual) {
       const anchorColor = prev?.anchorColor ?? obs.color;
-      const anchorZoneColors = prev?.anchorZoneColors ?? obs.zoneColors;
       return {
         center: obs.center,
-        upper: obs.upper,
-        middle: obs.middle,
-        lower: obs.lower,
         torso: obs.torso,
-        bodySpan: prev?.bodySpan ? 0.5 * prev.bodySpan + 0.5 * obs.bodySpan : obs.bodySpan,
         vel: { x: 0, y: 0 },
         color: obs.color ?? anchorColor,
         anchorColor,
-        zoneColors: obs.zoneColors ?? anchorZoneColors,
-        anchorZoneColors,
-        precision: Boolean(prev?.precision),
+        path: prev?.path ?? null,
         t,
         manual: false,
       };
@@ -439,30 +413,14 @@ export class DancerTracker {
     if (apart && prev.color && obs.color) {
       color = prev.color.map((v, k) => v + COLOR_LEARN_RATE * (obs.color[k] - v));
     }
-    let zoneColors = prev.zoneColors ?? obs.zoneColors;
-    if (apart && prev.zoneColors && obs.zoneColors) {
-      zoneColors = prev.zoneColors.map((zc, idx) =>
-        zc && obs.zoneColors[idx]
-          ? zc.map((v, k) => v + COLOR_LEARN_RATE * (obs.zoneColors[idx][k] - v))
-          : zc ?? obs.zoneColors[idx]
-      );
-    }
     const anchorColor = prev.anchorColor ?? (apart ? obs.color : null);
-    const anchorZoneColors = prev.anchorZoneColors ?? (apart ? obs.zoneColors : null);
-    const bodySpan = prev.bodySpan ? 0.92 * prev.bodySpan + 0.08 * obs.bodySpan : obs.bodySpan;
     return {
       center: obs.center,
-      upper: obs.upper,
-      middle: obs.middle,
-      lower: obs.lower,
       torso: obs.torso,
-      bodySpan,
       vel,
       color,
       anchorColor,
-      zoneColors,
-      anchorZoneColors,
-      precision: Boolean(prev.precision),
+      path: prev.path ?? null,
       t,
       manual: false,
     };

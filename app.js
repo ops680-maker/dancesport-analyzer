@@ -6,7 +6,7 @@
  *   3. Local 3_biomechanics.csv drag-and-drop report viewer
  */
 
-import { DancerTracker, samplePointColor, sampleTorsoColor, sampleZoneColors, swapRoles, toIsotropic } from "./pose-math.js?v=20270101e";
+import { DancerTracker, samplePointColor, sampleTorsoColor, swapRoles, toIsotropic } from "./pose-math.js?v=20270101f";
 
 const COLORS = {
   leader: "#0c6e9e",
@@ -1600,27 +1600,20 @@ const liveTracker = new DancerTracker();
 const btnLiveSwap = document.getElementById("btn-live-swap-roles");
 const colorProbe = document.createElement("canvas");
 
-function sampleAllPoseColors(poses) {
+function torsoColors(poses) {
   const vw = liveVideo.videoWidth;
   const vh = liveVideo.videoHeight;
-  if (!poses.length || !vw || !vh) return { torso: [], zones: [] };
+  if (!poses.length || !vw || !vh) return [];
   try {
     colorProbe.width = 160;
     colorProbe.height = Math.max(1, Math.round((160 * vh) / vw));
     const ctx = colorProbe.getContext("2d", { willReadFrequently: true });
     ctx.drawImage(liveVideo, 0, 0, colorProbe.width, colorProbe.height);
     const image = ctx.getImageData(0, 0, colorProbe.width, colorProbe.height);
-    return {
-      torso: poses.map((lm) => sampleTorsoColor(image, lm)),
-      zones: poses.map((lm) => sampleZoneColors(image, lm)),
-    };
+    return poses.map((lm) => sampleTorsoColor(image, lm));
   } catch {
-    return { torso: [], zones: [] };
+    return [];
   }
-}
-
-function torsoColors(poses) {
-  return sampleAllPoseColors(poses).torso;
 }
 
 function sampleFrameColorAt(normX, normY) {
@@ -1804,6 +1797,22 @@ function drawTargetCrosshair(ctx, x, y, color, label, vw) {
   ctx.restore();
 }
 
+function sampleClientPathAt(pts, t) {
+  if (!Array.isArray(pts) || !pts.length) return null;
+  if (pts.length === 1 || t <= pts[0].t) return { x: pts[0].x, y: pts[0].y };
+  const last = pts[pts.length - 1];
+  if (t >= last.t) return { x: last.x, y: last.y };
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    if (t >= a.t && t <= b.t) {
+      const f = (t - a.t) / Math.max(1e-5, b.t - a.t);
+      return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+    }
+  }
+  return { x: last.x, y: last.y };
+}
+
 function drawPoseOverlay(poses = []) {
   const vw = liveVideo.videoWidth || 1280;
   const vh = liveVideo.videoHeight || 720;
@@ -1814,6 +1823,72 @@ function drawPoseOverlay(poses = []) {
   const ctx = liveCanvas.getContext("2d");
   ctx.clearRect(0, 0, vw, vh);
 
+  const curT = liveVideo.currentTime || 0;
+
+  // 1) Draw user-recorded movement paths (동선 가이드)
+  [0, 1].forEach((idx) => {
+    const pts = livePaths[idx];
+    if (!pts || !pts.length) return;
+    const color = idx === 0 ? "#38bdf8" : "#fb7185";
+    const prefix = idx === 0 ? "L" : "F";
+    ctx.save();
+    ctx.globalAlpha = liveRunning ? 0.45 : 0.92;
+    if (pts.length >= 2) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(2.5, vw / 420);
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x * vw, pts[0].y * vh);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x * vw, pts[i].y * vh);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    const dotR = Math.max(5.5, vw / 210);
+    const fontSize = Math.max(11, Math.round(vw / 92));
+    ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+    pts.forEach((p, i) => {
+      const px = p.x * vw;
+      const py = p.y * vh;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(px, py, dotR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      if (!liveRunning) {
+        const tag = `${prefix}${i + 1} (${formatMmSs(p.t)})`;
+        ctx.fillStyle = "rgba(20, 24, 31, 0.78)";
+        const tw = ctx.measureText(tag).width + 8;
+        ctx.fillRect(px + dotR + 3, py - fontSize * 0.75, tw, fontSize + 4);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(tag, px + dotR + 7, py + fontSize * 0.15);
+      }
+    });
+    ctx.restore();
+  });
+
+  // 2) Draw live floor trajectory trails (실시간 이동 동선 궤적)
+  [0, 1].forEach((idx) => {
+    const trail = liveTrailPts[idx];
+    if (!trail || trail.length < 2) return;
+    const color = idx === 0 ? "#38bdf8" : "#fb7185";
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(3, vw / 360);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.globalAlpha = 0.65;
+    ctx.beginPath();
+    ctx.moveTo(trail[0].x * vw, trail[0].y * vh);
+    for (let i = 1; i < trail.length; i++) {
+      ctx.lineTo(trail[i].x * vw, trail[i].y * vh);
+    }
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  // 3) Draw tracked dancer skeletons & crosshairs
   const comPts = [];
   const drawnSlots = [false, false];
   poses.forEach((lm, idx) => {
@@ -1841,9 +1916,15 @@ function drawPoseOverlay(poses = []) {
     }
     const shM = { x: 0.5 * (lm[11].x + lm[12].x), y: 0.5 * (lm[11].y + lm[12].y) };
     const hpM = { x: 0.5 * (lm[23].x + lm[24].x), y: 0.5 * (lm[23].y + lm[24].y) };
-    const cx = (0.6 * hpM.x + 0.4 * shM.x) * vw;
-    const cy = (0.6 * hpM.y + 0.4 * shM.y) * vh;
+    const cxNorm = 0.6 * hpM.x + 0.4 * shM.x;
+    const cyNorm = 0.6 * hpM.y + 0.4 * shM.y;
+    const cx = cxNorm * vw;
+    const cy = cyNorm * vh;
     comPts.push({ x: cx, y: cy });
+    if (liveRunning) {
+      liveTrailPts[idx].push({ x: cxNorm, y: cyNorm });
+      if (liveTrailPts[idx].length > 180) liveTrailPts[idx].shift();
+    }
     ctx.fillStyle = "#facc15";
     ctx.beginPath();
     ctx.arc(cx, cy, Math.max(5.5, vw / 180), 0, Math.PI * 2);
@@ -1853,29 +1934,14 @@ function drawPoseOverlay(poses = []) {
     drawTargetCrosshair(ctx, cx, cy, color, idx === 0 ? "L 추적" : "F 추적", vw);
   });
 
-  // Before/between pose frames, show any user-placed manual target anchors (3-point precision or 1-point)
-  const zoneLabels = { top: "상", mid: "중", bot: "하" };
+  // 4) Before/between pose frames, show interpolated path guide or single-point anchor
   [0, 1].forEach((idx) => {
     if (drawnSlots[idx]) return;
     const color = idx === 0 ? "#38bdf8" : "#fb7185";
     const prefix = idx === 0 ? "L" : "F";
-    const pZones = livePrecisionAnchors[idx];
-    const zPts = ["top", "mid", "bot"].map((k) => (pZones[k] ? { key: k, ...pZones[k] } : null)).filter(Boolean);
-    if (zPts.length) {
-      if (zPts.length >= 2) {
-        ctx.save();
-        ctx.strokeStyle = color;
-        ctx.lineWidth = Math.max(2.5, vw / 420);
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath();
-        ctx.moveTo(zPts[0].x * vw, zPts[0].y * vh);
-        for (let i = 1; i < zPts.length; i++) ctx.lineTo(zPts[i].x * vw, zPts[i].y * vh);
-        ctx.stroke();
-        ctx.restore();
-      }
-      zPts.forEach((p) => {
-        drawTargetCrosshair(ctx, p.x * vw, p.y * vh, color, `${prefix}${zoneLabels[p.key]}`, vw);
-      });
+    if (livePaths[idx]?.length) {
+      const g = sampleClientPathAt(livePaths[idx], curT);
+      if (g) drawTargetCrosshair(ctx, g.x * vw, g.y * vh, color, `${prefix} 동선`, vw);
     } else if (liveAnchors[idx]) {
       const pt = liveAnchors[idx];
       drawTargetCrosshair(ctx, pt.x * vw, pt.y * vh, color, `${prefix} 지정`, vw);
@@ -1894,31 +1960,19 @@ function drawPoseOverlay(poses = []) {
 
 const btnPrecisionMode = document.getElementById("btn-precision-mode");
 const precisionPickBar = document.getElementById("precision-pick-bar");
-const zoneButtons = Array.from(document.querySelectorAll("#precision-pick-bar .btn-zone"));
+const btnPathLeader = document.getElementById("btn-path-leader");
+const btnPathFollower = document.getElementById("btn-path-follower");
+const btnPathUndo = document.getElementById("btn-path-undo");
+const btnPathClear = document.getElementById("btn-path-clear");
 const liveTimeStartInput = document.getElementById("live-time-start-input");
 const liveTimeEndInput = document.getElementById("live-time-end-input");
 const btnApplyRange = document.getElementById("btn-apply-range");
 const btnAnalyzeRange = document.getElementById("btn-analyze-range");
 
-const PRECISION_STEPS = [
-  { slot: 0, zone: "top", label: "리더 상(어깨)" },
-  { slot: 0, zone: "mid", label: "리더 중(허리)" },
-  { slot: 0, zone: "bot", label: "리더 하(무릎·하체)" },
-  { slot: 1, zone: "top", label: "팔로워 상(어깨)" },
-  { slot: 1, zone: "mid", label: "팔로워 중(허리)" },
-  { slot: 1, zone: "bot", label: "팔로워 하(드레스·하체)" },
-];
-
-let livePrecisionAnchors = [
-  { top: null, mid: null, bot: null },
-  { top: null, mid: null, bot: null },
-];
-let livePickZone = null; // "top" | "mid" | "bot" | null (when null, single-point pick)
-
-function countPrecisionPoints(slot) {
-  const z = livePrecisionAnchors[slot];
-  return Number(Boolean(z.top)) + Number(Boolean(z.mid)) + Number(Boolean(z.bot));
-}
+let livePaths = [[], []]; // Array<{ t, x, y, color }> per slot (0=Leader, 1=Follower)
+let livePathHistory = []; // Stack of { slot, t } for undo
+let livePathPickSlot = null; // 0 | 1 | null
+let liveTrailPts = [[], []]; // Live tracked COM trajectory points during analysis
 
 function parseTimeInput(raw) {
   const s = String(raw || "").trim();
@@ -1936,24 +1990,30 @@ function parseTimeInput(raw) {
 
 function updateTargetHintUI() {
   const span = liveTargetHint?.querySelector("span:first-child");
-  const lCnt = countPrecisionPoints(0);
-  const fCnt = countPrecisionPoints(1);
-  const hasL = lCnt > 0 || Boolean(liveAnchors[0]);
-  const hasF = fCnt > 0 || Boolean(liveAnchors[1]);
+  const lPts = livePaths[0].length;
+  const fPts = livePaths[1].length;
+  const hasL = lPts > 0 || Boolean(liveAnchors[0]);
+  const hasF = fPts > 0 || Boolean(liveAnchors[1]);
+
+  if (btnPathLeader) btnPathLeader.textContent = `🔵 리더 동선 찍기 (${lPts}점)`;
+  if (btnPathFollower) btnPathFollower.textContent = `🔴 팔로워 동선 찍기 (${fPts}점)`;
+  if (btnPathUndo) btnPathUndo.disabled = livePathHistory.length === 0;
+  if (btnPathClear) btnPathClear.disabled = lPts === 0 && fPts === 0;
 
   if (span) {
-    if (livePickSlot !== null && livePickZone) {
-      const step = PRECISION_STEPS.find((s) => s.slot === livePickSlot && s.zone === livePickZone);
-      span.innerHTML = `🔬 정밀 지정: 영상 위에서 <strong>${step?.label || ""}</strong> 위치를 클릭하세요. (자동으로 다음 부위로 이동)`;
+    if (livePathPickSlot === 0) {
+      span.innerHTML = `🧭 <strong>리더 동선 찍기 (${lPts}점)</strong> — 타임라인을 이동하며 영상 위 리더 위치를 차례로 클릭하세요.`;
+    } else if (livePathPickSlot === 1) {
+      span.innerHTML = `🧭 <strong>팔로워 동선 찍기 (${fPts}점)</strong> — 타임라인을 이동하며 영상 위 팔로워 위치를 차례로 클릭하세요.`;
     } else if (livePickSlot === 0) {
       span.innerHTML = "🎯 <strong>리더(청색)</strong> 선수의 몸통을 영상 위에서 클릭하세요.";
     } else if (livePickSlot === 1) {
       span.innerHTML = "🎯 <strong>팔로워(적색)</strong> 선수의 몸통을 영상 위에서 클릭하세요.";
-    } else if (lCnt > 0 || fCnt > 0) {
+    } else if (lPts > 0 || fPts > 0) {
       const parts = [];
-      if (lCnt > 0) parts.push(`리더 ${lCnt}점`);
-      if (fCnt > 0) parts.push(`팔로워 ${fCnt}점`);
-      span.innerHTML = `🔬 <strong>정밀추적 준비 완료 (${parts.join(" · ")})</strong> — 상·중·하 의상색·체형 크기로 지정 선수만 단독 추적합니다.`;
+      if (lPts > 0) parts.push(`리더 ${lPts}점`);
+      if (fPts > 0) parts.push(`팔로워 ${fPts}점`);
+      span.innerHTML = `🧭 <strong>동선 정밀추적 준비 완료 (${parts.join(" · ")})</strong> — 지정한 이동 경로와 의상색을 따라 단독 추적합니다.`;
     } else if (hasL && hasF) {
       span.innerHTML = `<strong>지정한 리더·팔로워 커플만 단독 추적</strong> (다른 커플·관중 무시) — 분석을 시작하면 지정된 두 선수만 따라갑니다.`;
     } else if (hasL) {
@@ -1962,78 +2022,98 @@ function updateTargetHintUI() {
       span.innerHTML = `<strong>지정한 팔로워만 단독 추적</strong> (다른 커플·관중 무시) — 리더도 함께 보려면 🎯 리더 추적점을 추가 지정하세요.`;
     } else {
       span.innerHTML =
-        "추적점 미지정 (자동 추적) — 혼잡한 대회 영상은 <strong>🔬 정밀추적 (상·중·하)</strong>으로 리더·팔로워 3점을 지정하세요.";
+        "추적점 미지정 (자동 추적) — 혼잡한 대회 영상은 <strong>🧭 동선 정밀추적</strong>으로 리더·팔로워 이동 동선을 지정하세요.";
     }
   }
-  btnPickLeader?.classList.toggle("active", livePickSlot === 0 && !livePickZone);
-  btnPickLeader?.classList.toggle("btn-toggle", livePickSlot === 0 && !livePickZone);
-  btnPickFollower?.classList.toggle("active", livePickSlot === 1 && !livePickZone);
-  btnPickFollower?.classList.toggle("btn-toggle", livePickSlot === 1 && !livePickZone);
+  btnPickLeader?.classList.toggle("active", livePickSlot === 0);
+  btnPickLeader?.classList.toggle("btn-toggle", livePickSlot === 0);
+  btnPickFollower?.classList.toggle("active", livePickSlot === 1);
+  btnPickFollower?.classList.toggle("btn-toggle", livePickSlot === 1);
   btnPrecisionMode?.classList.toggle("active", Boolean(precisionPickBar && !precisionPickBar.classList.contains("hidden")));
-  zoneButtons.forEach((btn) => {
-    const s = Number(btn.dataset.slot);
-    const z = btn.dataset.zone;
-    const isPicking = livePickSlot === s && livePickZone === z;
-    const isDone = Boolean(livePrecisionAnchors[s]?.[z]);
-    btn.classList.toggle("active", isPicking);
-    btn.classList.toggle("btn-toggle", isPicking);
-    btn.classList.toggle("done", isDone && !isPicking);
-  });
-  liveCanvas.classList.toggle("picking", livePickSlot !== null);
+  btnPathLeader?.classList.toggle("active", livePathPickSlot === 0);
+  btnPathLeader?.classList.toggle("btn-toggle", livePathPickSlot === 0);
+  btnPathLeader?.classList.toggle("has-points", lPts > 0);
+  btnPathFollower?.classList.toggle("active", livePathPickSlot === 1);
+  btnPathFollower?.classList.toggle("btn-toggle", livePathPickSlot === 1);
+  btnPathFollower?.classList.toggle("has-points", fPts > 0);
+  liveCanvas.classList.toggle("picking", livePickSlot !== null || livePathPickSlot !== null);
 }
 
-function setPickMode(slot, zone = null) {
-  if (livePickSlot === slot && livePickZone === zone) {
+function setPickMode(slot) {
+  livePathPickSlot = null;
+  if (livePickSlot === slot) {
     livePickSlot = null;
-    livePickZone = null;
   } else {
     livePickSlot = slot;
-    livePickZone = zone;
     if (!liveVideo.paused && !liveVideo.srcObject) liveVideo.pause();
   }
   updateTargetHintUI();
 }
 
-btnPickLeader?.addEventListener("click", () => setPickMode(0, null));
-btnPickFollower?.addEventListener("click", () => setPickMode(1, null));
+function setPathPickMode(slot) {
+  livePickSlot = null;
+  if (livePathPickSlot === slot) {
+    livePathPickSlot = null;
+  } else {
+    livePathPickSlot = slot;
+    if (!liveVideo.paused && !liveVideo.srcObject) liveVideo.pause();
+  }
+  updateTargetHintUI();
+}
+
+btnPickLeader?.addEventListener("click", () => setPickMode(0));
+btnPickFollower?.addEventListener("click", () => setPickMode(1));
 
 btnPrecisionMode?.addEventListener("click", () => {
   if (!precisionPickBar) return;
   const willOpen = precisionPickBar.classList.contains("hidden");
   precisionPickBar.classList.toggle("hidden", !willOpen);
   if (willOpen) {
-    // Auto-start at the first unset point in Leader 상→중→하 → Follower 상→중→하
-    const nextStep = PRECISION_STEPS.find((st) => !livePrecisionAnchors[st.slot][st.zone]) || PRECISION_STEPS[0];
-    livePickSlot = nextStep.slot;
-    livePickZone = nextStep.zone;
+    livePickSlot = null;
+    livePathPickSlot = 0;
     if (!liveVideo.paused && !liveVideo.srcObject) liveVideo.pause();
   } else {
-    livePickSlot = null;
-    livePickZone = null;
+    livePathPickSlot = null;
   }
   updateTargetHintUI();
 });
 
-zoneButtons.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    setPickMode(Number(btn.dataset.slot), btn.dataset.zone);
-  });
+btnPathLeader?.addEventListener("click", () => setPathPickMode(0));
+btnPathFollower?.addEventListener("click", () => setPathPickMode(1));
+
+btnPathUndo?.addEventListener("click", () => {
+  const last = livePathHistory.pop();
+  if (!last) return;
+  const arr = livePaths[last.slot];
+  const idx = arr.findIndex((p) => Math.abs(p.t - last.t) < 0.02);
+  if (idx >= 0) arr.splice(idx, 1);
+  else if (arr.length) arr.pop();
+  updateTargetHintUI();
+  drawPoseOverlay(liveRunning ? liveLastPoses : []);
+});
+
+btnPathClear?.addEventListener("click", () => {
+  livePaths = [[], []];
+  livePathHistory = [];
+  liveTrailPts = [[], []];
+  livePathPickSlot = null;
+  updateTargetHintUI();
+  drawPoseOverlay(liveRunning ? liveLastPoses : []);
 });
 
 btnClearTargets?.addEventListener("click", () => {
   liveAnchors = [null, null];
-  livePrecisionAnchors = [
-    { top: null, mid: null, bot: null },
-    { top: null, mid: null, bot: null },
-  ];
+  livePaths = [[], []];
+  livePathHistory = [];
+  liveTrailPts = [[], []];
   livePickSlot = null;
-  livePickZone = null;
+  livePathPickSlot = null;
   updateTargetHintUI();
   drawPoseOverlay(liveRunning ? liveLastPoses : []);
 });
 
 liveCanvas?.addEventListener("click", (ev) => {
-  if (livePickSlot === null) return;
+  if (livePickSlot === null && livePathPickSlot === null) return;
   const rect = liveCanvas.getBoundingClientRect();
   const vw = liveVideo.videoWidth || rect.width || 16;
   const vh = liveVideo.videoHeight || rect.height || 9;
@@ -2052,32 +2132,31 @@ liveCanvas?.addEventListener("click", (ev) => {
   }
   const normX = Math.max(0, Math.min(1, (ev.clientX - rect.left - offX) / Math.max(1, drawW)));
   const normY = Math.max(0, Math.min(1, (ev.clientY - rect.top - offY) / Math.max(1, drawH)));
-  const slot = livePickSlot;
-  const zone = livePickZone;
   const sampledColor = sampleFrameColorAt(normX, normY);
 
-  if (zone) {
-    livePrecisionAnchors[slot][zone] = { x: normX, y: normY, color: sampledColor };
-    if (liveRunning) {
-      liveTracker.seedPrecisionAnchors(slot, livePrecisionAnchors[slot], vidAspect, liveVideo.currentTime || 0);
-    }
-    // Auto-advance to the next unset point in Leader 상→중→하 → Follower 상→중→하
-    const curIdx = PRECISION_STEPS.findIndex((st) => st.slot === slot && st.zone === zone);
-    const nextStep = PRECISION_STEPS.slice(curIdx + 1).find((st) => !livePrecisionAnchors[st.slot][st.zone]);
-    if (nextStep) {
-      livePickSlot = nextStep.slot;
-      livePickZone = nextStep.zone;
+  if (livePathPickSlot !== null) {
+    const slot = livePathPickSlot;
+    const t = Number((liveVideo.currentTime || 0).toFixed(2));
+    const arr = livePaths[slot];
+    const existingIdx = arr.findIndex((p) => Math.abs(p.t - t) < 0.25);
+    const point = { t, x: normX, y: normY, color: sampledColor };
+    if (existingIdx >= 0) {
+      arr[existingIdx] = point;
     } else {
-      livePickSlot = null;
-      livePickZone = null;
+      arr.push(point);
+      arr.sort((a, b) => a.t - b.t);
     }
-  } else {
+    livePathHistory.push({ slot, t });
+    if (liveRunning) {
+      liveTracker.seedPath(slot, livePaths[slot], vidAspect);
+    }
+  } else if (livePickSlot !== null) {
+    const slot = livePickSlot;
     liveAnchors[slot] = { x: normX, y: normY, color: sampledColor };
     if (liveRunning) {
       liveTracker.seedAnchor(slot, normX, normY, vidAspect, liveVideo.currentTime || 0, sampledColor);
     }
     livePickSlot = null;
-    livePickZone = null;
   }
   updateTargetHintUI();
   drawPoseOverlay(liveRunning ? liveLastPoses : []);
@@ -2272,6 +2351,15 @@ liveVideo.addEventListener("timeupdate", () => {
   const dur = Number.isFinite(liveVideo.duration) && liveVideo.duration > 0 ? liveVideo.duration : 0;
   if (dur > 0 && liveTimelinePlayhead) {
     liveTimelinePlayhead.style.left = `${Math.max(0, Math.min(100, (liveVideo.currentTime / dur) * 100)).toFixed(2)}%`;
+  }
+  if (!liveRunning && (livePaths[0].length || livePaths[1].length)) {
+    drawPoseOverlay([]);
+  }
+});
+
+liveVideo.addEventListener("seeked", () => {
+  if (!liveRunning && (livePaths[0].length || livePaths[1].length || liveAnchors[0] || liveAnchors[1])) {
+    drawPoseOverlay([]);
   }
 });
 
@@ -2996,8 +3084,12 @@ btnLiveStart.addEventListener("click", async () => {
     btnLiveExportCsv.disabled = true;
     if (btnLiveExportVideo) btnLiveExportVideo.disabled = true;
     liveRows = [];
+    liveTrailPts = [[], []];
     liveBaseComL = null;
     liveBaseComF = null;
+    livePickSlot = null;
+    livePathPickSlot = null;
+    updateTargetHintUI();
     resetLiveRoles();
 
     const landmarker = await ensurePoseLandmarker();
@@ -3007,10 +3099,10 @@ btnLiveStart.addEventListener("click", async () => {
     const endSec = !isLiveStream && dur > 0 ? Math.max(startSec + 0.2, Math.min(liveRangeEndSec || dur, dur)) : 0;
     const initAspect = (liveVideo.videoWidth || 16) / (liveVideo.videoHeight || 9);
 
-    // Seed 3-point precision anchors (상·중·하) if designated, else 1-point anchor
+    // Seed movement path (동선 정밀추적) if recorded, else 1-point anchor
     [0, 1].forEach((idx) => {
-      if (countPrecisionPoints(idx) > 0) {
-        liveTracker.seedPrecisionAnchors(idx, livePrecisionAnchors[idx], initAspect, startSec);
+      if (livePaths[idx]?.length > 0) {
+        liveTracker.seedPath(idx, livePaths[idx], initAspect);
       } else if (liveAnchors[idx]) {
         const pt = liveAnchors[idx];
         liveTracker.seedAnchor(idx, pt.x, pt.y, initAspect, startSec, pt.color ?? null);
@@ -3067,8 +3159,7 @@ btnLiveStart.addEventListener("click", async () => {
         const result = landmarker.detectForVideo(liveVideo, performance.now());
         const aspect = (liveVideo.videoWidth || 16) / (liveVideo.videoHeight || 9);
         const detected = result.landmarks || [];
-        const sampled = sampleAllPoseColors(detected);
-        const poses = liveTracker.assign(detected, curTimeSec, aspect, sampled.torso, sampled.zones);
+        const poses = liveTracker.assign(detected, curTimeSec, aspect, torsoColors(detected));
         liveLastPoses = poses;
         drawPoseOverlay(poses);
 
