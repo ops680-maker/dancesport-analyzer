@@ -596,8 +596,43 @@
 
           <div class="control-bar">
             <span class="panel-subtitle">Leader(청색) · Follower(적색) · 무게중심(황색)</span>
-            <button id="btn-live-swap-roles" class="btn" type="button" disabled>리더 ↔ 팔로워 바꾸기</button>
+            <div class="btn-group">
+              <button id="btn-pick-leader" class="btn" type="button" title="영상 위 리더 선수를 클릭해 추적점을 지정합니다">🎯 리더 추적점</button>
+              <button id="btn-pick-follower" class="btn" type="button" title="영상 위 팔로워 선수를 클릭해 추적점을 지정합니다">🎯 팔로워 추적점</button>
+              <button id="btn-clear-targets" class="btn" type="button" title="지정된 선수 추적점을 초기화합니다">추적 초기화</button>
+              <button id="btn-live-swap-roles" class="btn" type="button" disabled>리더 ↔ 팔로워</button>
+            </div>
+          </div>
+
+          <div id="live-target-hint" class="target-hint-bar">
+            <span>추적점 미지정 (자동 추적) — 배경 인물이 많으면 위 <strong>🎯 리더/팔로워 추적점</strong>을 누른 뒤 영상 속 선수를 클릭하세요.</span>
             <span id="live-frame-readout" class="time-readout">분석 프레임: 0</span>
+          </div>
+
+          <div id="live-timeline-box" class="live-timeline-box">
+            <div class="timeline-head">
+              <span class="timeline-label">구간 분석 타임라인</span>
+              <span id="live-range-readout" class="time-readout">전체 00:00.0 ~ 00:00.0 (0.0초)</span>
+              <div class="btn-group">
+                <button id="btn-mark-start" class="btn" type="button" disabled>시작점(A)</button>
+                <button id="btn-mark-end" class="btn" type="button" disabled>종료점(B)</button>
+                <button id="btn-range-reset" class="btn" type="button" disabled>전체 구간</button>
+              </div>
+            </div>
+            <div id="live-timeline-track" class="timeline-track" role="slider" aria-label="영상 타임라인 탐색" tabindex="0">
+              <div id="live-timeline-selection" class="timeline-selection"></div>
+              <div id="live-timeline-playhead" class="timeline-playhead"></div>
+            </div>
+            <div class="timeline-sliders">
+              <label class="timeline-slider-field">
+                <span>시작(A)</span>
+                <input id="live-range-start" type="range" min="0" max="1000" value="0" disabled />
+              </label>
+              <label class="timeline-slider-field">
+                <span>종료(B)</span>
+                <input id="live-range-end" type="range" min="0" max="1000" value="1000" disabled />
+              </label>
+            </div>
           </div>
 
           <div class="cam-record-bar under-video">

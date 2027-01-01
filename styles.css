@@ -764,6 +764,117 @@ select:focus-visible {
   pointer-events: none;
 }
 
+.canvas-overlay.picking {
+  pointer-events: auto;
+  cursor: crosshair;
+  outline: 2px dashed var(--gold);
+  outline-offset: -2px;
+}
+
+.target-hint-bar {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+.target-hint-bar strong {
+  color: var(--ink-primary);
+}
+
+/* Interactive Segment Analysis Timeline */
+.live-timeline-box {
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.timeline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.timeline-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.timeline-track {
+  position: relative;
+  height: 18px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.timeline-selection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0%;
+  width: 100%;
+  background: rgba(11, 99, 150, 0.22);
+  border-left: 2px solid var(--leader);
+  border-right: 2px solid var(--follower);
+  pointer-events: none;
+}
+
+.timeline-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0%;
+  width: 2px;
+  background: var(--gold);
+  pointer-events: none;
+}
+
+.timeline-sliders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.timeline-slider-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.timeline-slider-field input[type="range"] {
+  flex: 1 1 auto;
+  accent-color: var(--leader);
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .timeline-sliders {
+    grid-template-columns: 1fr;
+  }
+}
+
 .control-bar {
   margin-top: 12px;
   display: flex;

@@ -44,6 +44,23 @@ export class DancerTracker {
     this.slots = [null, null];
   }
 
+  /**
+   * Seeds a manual click-to-track anchor point (normalized 0..1 video coords)
+   * so the tracker locks onto the chosen dancer and ignores background judges/people.
+   */
+  seedAnchor(slotIndex, normX, normY, aspect, t = 0) {
+    if (slotIndex !== 0 && slotIndex !== 1) return;
+    const k = Number.isFinite(aspect) && aspect > 0 ? aspect : 1;
+    this.slots[slotIndex] = {
+      center: { x: normX * k, y: normY },
+      torso: 0.16,
+      vel: { x: 0, y: 0 },
+      color: null,
+      t,
+      manual: true,
+    };
+  }
+
   swap() {
     this.slots.reverse();
   }
@@ -56,39 +73,67 @@ export class DancerTracker {
       y: slot.center.y + slot.vel.y * lead,
     };
     // The longer a dancer was hidden, the less their last position tells us.
-    const trust = 1 / (1 + 2 * gap);
+    const trust = slot.manual ? 1.5 : 1 / (1 + 2 * gap);
     const position =
       Math.min(MAX_POSITION_COST, dist(predicted, obs.center) / Math.max(slot.torso, obs.torso)) * trust;
     return position + (colorDistance(slot.color, obs.color) ?? 0) * COLOR_WEIGHT;
   }
 
   /**
-   * @param poses  MediaPipe landmark arrays (any order)
+   * @param poses  MediaPipe landmark arrays (any order, up to 4 people)
    * @param t      time in seconds
    * @param aspect frame width / height
    * @param colors optional costume color [r,g,b] (or null) per pose
    * @returns [leaderPose|null, followerPose|null]
    */
   assign(poses, t, aspect, colors = []) {
-    const seen = poses.slice(0, 2).map((pose, i) => ({
+    const seen = poses.slice(0, 4).map((pose, i) => ({
       pose,
       ...describePose(pose, aspect, colors[i] ?? null),
     }));
     if (!seen.length) return [null, null];
 
     const [s0, s1] = this.slots;
-    let order; // order[slot] = observation or null
-    if (seen.length === 2) {
-      const [a, b] = seen;
-      if (!s0 && !s1) {
-        order = a.center.x <= b.center.x ? [a, b] : [b, a];
+    let order = [null, null]; // order[slot] = observation or null
+
+    if (!s0 && !s1) {
+      if (seen.length === 1) {
+        order = [seen[0], null];
       } else {
-        const c = (slot, obs) => (slot ? this.cost(slot, obs, t) : 0);
-        order = c(s0, a) + c(s1, b) <= c(s0, b) + c(s1, a) ? [a, b] : [b, a];
+        // Pick the 2 most central poses if more than 2 people are detected
+        const frameMidX = (Number.isFinite(aspect) && aspect > 0 ? aspect : 1) * 0.5;
+        const ranked = [...seen].sort(
+          (p1, p2) => Math.abs(p1.center.x - frameMidX) - Math.abs(p2.center.x - frameMidX)
+        );
+        const [a, b] = ranked.slice(0, 2);
+        order = a.center.x <= b.center.x ? [a, b] : [b, a];
+      }
+    } else if (seen.length === 1) {
+      const a = seen[0];
+      if (s0 && s1) {
+        order = this.cost(s1, a, t) < this.cost(s0, a, t) ? [null, a] : [a, null];
+      } else if (s1 && !s0) {
+        order = [null, a];
+      } else {
+        order = [a, null];
       }
     } else {
-      const a = seen[0];
-      order = s0 && s1 && this.cost(s1, a, t) < this.cost(s0, a, t) ? [null, a] : [a, null];
+      // Evaluate all distinct pairs (i, j) across up to 4 detected poses
+      let bestCost = Infinity;
+      let bestPair = [seen[0], seen[1]];
+      for (let i = 0; i < seen.length; i++) {
+        for (let j = 0; j < seen.length; j++) {
+          if (i === j) continue;
+          const c0 = s0 ? this.cost(s0, seen[i], t) : 0;
+          const c1 = s1 ? this.cost(s1, seen[j], t) : 0;
+          const total = c0 + c1;
+          if (total < bestCost) {
+            bestCost = total;
+            bestPair = [seen[i], seen[j]];
+          }
+        }
+      }
+      order = bestPair;
     }
 
     const apart =

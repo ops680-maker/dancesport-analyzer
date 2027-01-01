@@ -1725,7 +1725,63 @@ function redrawLiveCharts() {
   document.getElementById("live-val-stab").textContent = `Score: ${fmt(last.frame_stability_score, 1, "")}`;
 }
 
-function drawPoseOverlay(poses) {
+const btnPickLeader = document.getElementById("btn-pick-leader");
+const btnPickFollower = document.getElementById("btn-pick-follower");
+const btnClearTargets = document.getElementById("btn-clear-targets");
+const liveTargetHint = document.getElementById("live-target-hint");
+const liveTimelineTrack = document.getElementById("live-timeline-track");
+const liveTimelineSelection = document.getElementById("live-timeline-selection");
+const liveTimelinePlayhead = document.getElementById("live-timeline-playhead");
+const liveRangeStartInput = document.getElementById("live-range-start");
+const liveRangeEndInput = document.getElementById("live-range-end");
+const liveRangeReadout = document.getElementById("live-range-readout");
+const btnMarkStart = document.getElementById("btn-mark-start");
+const btnMarkEnd = document.getElementById("btn-mark-end");
+const btnRangeReset = document.getElementById("btn-range-reset");
+
+let liveAnchors = [null, null]; // [{ x, y } | null, { x, y } | null] in normalized 0..1 video coords
+let livePickSlot = null; // 0 = Leader, 1 = Follower, null = idle
+let liveRangeStartSec = 0;
+let liveRangeEndSec = 0;
+
+function formatMmSs(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return "00:00.0";
+  const m = Math.floor(sec / 60);
+  const s = sec - m * 60;
+  return `${String(m).padStart(2, "0")}:${s < 10 ? "0" : ""}${s.toFixed(1)}`;
+}
+
+function drawTargetCrosshair(ctx, x, y, color, label, vw) {
+  const r = Math.max(14, vw / 64);
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(2, vw / 480);
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(x - r - 6, y);
+  ctx.lineTo(x - r * 0.45, y);
+  ctx.moveTo(x + r * 0.45, y);
+  ctx.lineTo(x + r + 6, y);
+  ctx.moveTo(x, y - r - 6);
+  ctx.lineTo(x, y - r * 0.45);
+  ctx.moveTo(x, y + r * 0.45);
+  ctx.lineTo(x, y + r + 6);
+  ctx.stroke();
+
+  ctx.font = `700 ${Math.max(12, Math.round(vw / 72))}px "JetBrains Mono", sans-serif`;
+  const tagW = ctx.measureText(label).width + 10;
+  const tagH = Math.max(18, Math.round(vw / 54));
+  ctx.fillStyle = color;
+  ctx.fillRect(x + r + 4, y - tagH / 2, tagW, tagH);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(label, x + r + 9, y + tagH * 0.28);
+  ctx.restore();
+}
+
+function drawPoseOverlay(poses = []) {
   const vw = liveVideo.videoWidth || 1280;
   const vh = liveVideo.videoHeight || 720;
   if (liveCanvas.width !== vw || liveCanvas.height !== vh) {
@@ -1736,8 +1792,10 @@ function drawPoseOverlay(poses) {
   ctx.clearRect(0, 0, vw, vh);
 
   const comPts = [];
+  const drawnSlots = [false, false];
   poses.forEach((lm, idx) => {
     if (!lm) return;
+    drawnSlots[idx] = true;
     const color = idx === 0 ? "#38bdf8" : "#fb7185";
     ctx.strokeStyle = color;
     ctx.lineWidth = Math.max(2.5, vw / 360);
@@ -1767,6 +1825,16 @@ function drawPoseOverlay(poses) {
     ctx.beginPath();
     ctx.arc(cx, cy, Math.max(5.5, vw / 180), 0, Math.PI * 2);
     ctx.fill();
+
+    // Live tracking crosshair follows the locked dancer
+    drawTargetCrosshair(ctx, cx, cy, color, idx === 0 ? "L 추적" : "F 추적", vw);
+  });
+
+  // Before/between pose frames, show any user-placed manual target anchors
+  liveAnchors.forEach((pt, idx) => {
+    if (!pt || drawnSlots[idx]) return;
+    const color = idx === 0 ? "#38bdf8" : "#fb7185";
+    drawTargetCrosshair(ctx, pt.x * vw, pt.y * vh, color, idx === 0 ? "L 지정" : "F 지정", vw);
   });
 
   if (comPts.length >= 2) {
@@ -1779,9 +1847,178 @@ function drawPoseOverlay(poses) {
   }
 }
 
+function updateTargetHintUI() {
+  const span = liveTargetHint?.querySelector("span:first-child");
+  if (!span) return;
+  if (livePickSlot === 0) {
+    span.innerHTML = "🎯 <strong>리더(청색)</strong> 선수의 몸통을 영상 위에서 클릭하세요.";
+  } else if (livePickSlot === 1) {
+    span.innerHTML = "🎯 <strong>팔로워(적색)</strong> 선수의 몸통을 영상 위에서 클릭하세요.";
+  } else if (liveAnchors[0] || liveAnchors[1]) {
+    const parts = [];
+    if (liveAnchors[0]) parts.push(`리더(${Math.round(liveAnchors[0].x * 100)}%, ${Math.round(liveAnchors[0].y * 100)}%)`);
+    if (liveAnchors[1]) parts.push(`팔로워(${Math.round(liveAnchors[1].x * 100)}%, ${Math.round(liveAnchors[1].y * 100)}%)`);
+    span.innerHTML = `추적점 지정됨: <strong>${parts.join(" · ")}</strong> — 분석 시작 시 해당 선수를 우선 추적합니다.`;
+  } else {
+    span.innerHTML =
+      "추적점 미지정 (자동 추적) — 배경 인물이 많으면 위 <strong>🎯 리더/팔로워 추적점</strong>을 누른 뒤 영상 속 선수를 클릭하세요.";
+  }
+  btnPickLeader?.classList.toggle("active", livePickSlot === 0);
+  btnPickLeader?.classList.toggle("btn-toggle", livePickSlot === 0);
+  btnPickFollower?.classList.toggle("active", livePickSlot === 1);
+  btnPickFollower?.classList.toggle("btn-toggle", livePickSlot === 1);
+  liveCanvas.classList.toggle("picking", livePickSlot !== null);
+}
+
+function setPickMode(slot) {
+  livePickSlot = livePickSlot === slot ? null : slot;
+  if (livePickSlot !== null && !liveVideo.paused && !liveVideo.srcObject) {
+    liveVideo.pause();
+  }
+  updateTargetHintUI();
+}
+
+btnPickLeader?.addEventListener("click", () => setPickMode(0));
+btnPickFollower?.addEventListener("click", () => setPickMode(1));
+btnClearTargets?.addEventListener("click", () => {
+  liveAnchors = [null, null];
+  livePickSlot = null;
+  updateTargetHintUI();
+  drawPoseOverlay(liveRunning ? liveLastPoses : []);
+});
+
+liveCanvas?.addEventListener("click", (ev) => {
+  if (livePickSlot === null) return;
+  const rect = liveCanvas.getBoundingClientRect();
+  const vw = liveVideo.videoWidth || rect.width || 16;
+  const vh = liveVideo.videoHeight || rect.height || 9;
+  const boxAspect = rect.width / Math.max(1, rect.height);
+  const vidAspect = vw / Math.max(1, vh);
+  let drawW = rect.width;
+  let drawH = rect.height;
+  let offX = 0;
+  let offY = 0;
+  if (vidAspect > boxAspect) {
+    drawH = rect.width / vidAspect;
+    offY = (rect.height - drawH) / 2;
+  } else {
+    drawW = rect.height * vidAspect;
+    offX = (rect.width - drawW) / 2;
+  }
+  const normX = Math.max(0, Math.min(1, (ev.clientX - rect.left - offX) / Math.max(1, drawW)));
+  const normY = Math.max(0, Math.min(1, (ev.clientY - rect.top - offY) / Math.max(1, drawH)));
+  const slot = livePickSlot;
+  liveAnchors[slot] = { x: normX, y: normY };
+  if (liveRunning) {
+    liveTracker.seedAnchor(slot, normX, normY, vidAspect, liveVideo.currentTime || 0);
+  }
+  livePickSlot = null;
+  updateTargetHintUI();
+  drawPoseOverlay(liveRunning ? liveLastPoses : []);
+});
+
+function updateLiveTimelineUI() {
+  const dur = Number.isFinite(liveVideo.duration) && liveVideo.duration > 0 ? liveVideo.duration : 0;
+  const enabled = dur > 0 && !liveVideo.srcObject;
+  [liveRangeStartInput, liveRangeEndInput, btnMarkStart, btnMarkEnd, btnRangeReset].forEach((el) => {
+    if (el) el.disabled = !enabled;
+  });
+  if (!enabled) {
+    if (liveRangeReadout) liveRangeReadout.textContent = "영상을 불러오면 구간 선택이 활성화됩니다";
+    if (liveTimelineSelection) {
+      liveTimelineSelection.style.left = "0%";
+      liveTimelineSelection.style.width = "100%";
+    }
+    if (liveTimelinePlayhead) liveTimelinePlayhead.style.left = "0%";
+    return;
+  }
+  liveRangeStartSec = Math.max(0, Math.min(liveRangeStartSec, dur));
+  liveRangeEndSec = Math.max(liveRangeStartSec + 0.2, Math.min(liveRangeEndSec || dur, dur));
+  const startPct = (liveRangeStartSec / dur) * 100;
+  const endPct = (liveRangeEndSec / dur) * 100;
+  const playPct = Math.max(0, Math.min(100, ((liveVideo.currentTime || 0) / dur) * 100));
+  if (liveTimelineSelection) {
+    liveTimelineSelection.style.left = `${startPct.toFixed(2)}%`;
+    liveTimelineSelection.style.width = `${Math.max(0.5, endPct - startPct).toFixed(2)}%`;
+  }
+  if (liveTimelinePlayhead) liveTimelinePlayhead.style.left = `${playPct.toFixed(2)}%`;
+  if (liveRangeStartInput) liveRangeStartInput.value = String(Math.round((liveRangeStartSec / dur) * 1000));
+  if (liveRangeEndInput) liveRangeEndInput.value = String(Math.round((liveRangeEndSec / dur) * 1000));
+  const isFull = liveRangeStartSec <= 0.1 && liveRangeEndSec >= dur - 0.1;
+  const segLen = Math.max(0, liveRangeEndSec - liveRangeStartSec);
+  if (liveRangeReadout) {
+    liveRangeReadout.textContent = `${isFull ? "전체" : "선택 구간"} ${formatMmSs(liveRangeStartSec)} ~ ${formatMmSs(liveRangeEndSec)} (${segLen.toFixed(1)}초)`;
+  }
+}
+
+liveVideo.addEventListener("loadedmetadata", () => {
+  if (Number.isFinite(liveVideo.duration) && liveVideo.duration > 0) {
+    liveRangeStartSec = 0;
+    liveRangeEndSec = liveVideo.duration;
+  }
+  updateLiveTimelineUI();
+  drawPoseOverlay([]);
+});
+
+liveVideo.addEventListener("timeupdate", () => {
+  const dur = Number.isFinite(liveVideo.duration) && liveVideo.duration > 0 ? liveVideo.duration : 0;
+  if (dur > 0 && liveTimelinePlayhead) {
+    liveTimelinePlayhead.style.left = `${Math.max(0, Math.min(100, (liveVideo.currentTime / dur) * 100)).toFixed(2)}%`;
+  }
+});
+
+liveTimelineTrack?.addEventListener("click", (ev) => {
+  const dur = Number.isFinite(liveVideo.duration) && liveVideo.duration > 0 ? liveVideo.duration : 0;
+  if (!dur || liveVideo.srcObject) return;
+  const rect = liveTimelineTrack.getBoundingClientRect();
+  const frac = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+  liveVideo.currentTime = frac * dur;
+  updateLiveTimelineUI();
+});
+
+liveRangeStartInput?.addEventListener("input", () => {
+  const dur = liveVideo.duration || 0;
+  if (!dur) return;
+  const val = (Number(liveRangeStartInput.value) / 1000) * dur;
+  liveRangeStartSec = Math.min(val, Math.max(0, liveRangeEndSec - 0.3));
+  liveVideo.currentTime = liveRangeStartSec;
+  updateLiveTimelineUI();
+});
+
+liveRangeEndInput?.addEventListener("input", () => {
+  const dur = liveVideo.duration || 0;
+  if (!dur) return;
+  const val = (Number(liveRangeEndInput.value) / 1000) * dur;
+  liveRangeEndSec = Math.max(val, Math.min(dur, liveRangeStartSec + 0.3));
+  liveVideo.currentTime = liveRangeEndSec;
+  updateLiveTimelineUI();
+});
+
+btnMarkStart?.addEventListener("click", () => {
+  const dur = liveVideo.duration || 0;
+  if (!dur) return;
+  liveRangeStartSec = Math.min(liveVideo.currentTime || 0, Math.max(0, liveRangeEndSec - 0.3));
+  updateLiveTimelineUI();
+});
+
+btnMarkEnd?.addEventListener("click", () => {
+  const dur = liveVideo.duration || 0;
+  if (!dur) return;
+  liveRangeEndSec = Math.max(liveVideo.currentTime || dur, Math.min(dur, liveRangeStartSec + 0.3));
+  updateLiveTimelineUI();
+});
+
+btnRangeReset?.addEventListener("click", () => {
+  const dur = liveVideo.duration || 0;
+  if (!dur) return;
+  liveRangeStartSec = 0;
+  liveRangeEndSec = dur;
+  updateLiveTimelineUI();
+});
+
 async function ensurePoseLandmarker() {
   if (poseLandmarker) return poseLandmarker;
-  liveStatusText.textContent = "MediaPipe Pose AI 모델 로딩 중... (최초 1회 약 3~5초 소요)";
+  liveStatusText.textContent = "AI 자세 인식 모델 로딩 중... (최초 1회 약 3~5초 소요)";
   const visionMod = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14");
   const fileset = await visionMod.FilesetResolver.forVisionTasks(
     "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
@@ -1793,7 +2030,7 @@ async function ensurePoseLandmarker() {
       delegate: "GPU",
     },
     runningMode: "VIDEO",
-    numPoses: 2,
+    numPoses: 4,
     minPoseDetectionConfidence: 0.45,
     minPosePresenceConfidence: 0.45,
     minTrackingConfidence: 0.45,
@@ -2426,6 +2663,8 @@ btnLiveUseSample.addEventListener("click", () => {
 btnLiveStart.addEventListener("click", async () => {
   try {
     if (camStream) stopCamera(true);
+    livePickSlot = null;
+    updateTargetHintUI();
     btnLiveStart.disabled = true;
     btnLiveStop.disabled = false;
     btnLiveExportCsv.disabled = true;
@@ -2437,17 +2676,28 @@ btnLiveStart.addEventListener("click", async () => {
 
     const landmarker = await ensurePoseLandmarker();
     const isLiveStream = Boolean(liveVideo.srcObject);
+    const dur = Number.isFinite(liveVideo.duration) && liveVideo.duration > 0 ? liveVideo.duration : 0;
+    const startSec = !isLiveStream && dur > 0 ? Math.max(0, Math.min(liveRangeStartSec, dur)) : 0;
+    const endSec = !isLiveStream && dur > 0 ? Math.max(startSec + 0.2, Math.min(liveRangeEndSec || dur, dur)) : 0;
+    const initAspect = (liveVideo.videoWidth || 16) / (liveVideo.videoHeight || 9);
+
+    // Seed manual click-to-track dancer anchor points if user specified them
+    liveAnchors.forEach((pt, idx) => {
+      if (pt) liveTracker.seedAnchor(idx, pt.x, pt.y, initAspect, startSec);
+    });
+
     liveRunning = true;
     if (!isLiveStream) {
-      liveVideo.currentTime = 0;
+      liveVideo.currentTime = startSec;
     }
     await liveVideo.play();
     startOverlayRecording();
+    const rangeTag = !isLiveStream && dur > 0 ? ` (${formatMmSs(startSec)} ~ ${formatMmSs(endSec)})` : "";
     liveStatusText.textContent = isLiveStream
       ? "유튜브 화면 캡처 실시간 AI 포즈 분석 진행 중... (종료 시 [중지] 버튼을 눌러 코칭·심판 해설을 생성하세요)"
       : chkRecordOverlay?.checked
-      ? "실시간 AI 포즈 분석 + 스켈레톤 영상 녹화 진행 중..."
-      : "실시간 AI 포즈 분석 진행 중...";
+      ? `선택 구간${rangeTag} 실시간 AI 분석 + 영상 녹화 진행 중...`
+      : `선택 구간${rangeTag} 실시간 AI 분석 진행 중...`;
 
     const streamStartPerfMs = performance.now();
     let lastTimestampMs = -1;
@@ -2457,7 +2707,11 @@ btnLiveStart.addEventListener("click", async () => {
         isLiveStream &&
         (!liveVideo.srcObject ||
           liveVideo.srcObject.getVideoTracks().every((t) => t.readyState === "ended"));
-      if (streamEnded || (!isLiveStream && (liveVideo.ended || liveVideo.paused))) {
+      const reachedRangeEnd = !isLiveStream && endSec > 0 && liveVideo.currentTime >= endSec;
+      if (reachedRangeEnd && !liveVideo.paused) {
+        liveVideo.pause();
+      }
+      if (streamEnded || reachedRangeEnd || (!isLiveStream && (liveVideo.ended || liveVideo.paused))) {
         liveRunning = false;
         stopOverlayRecording();
         btnLiveStart.disabled = false;
@@ -2465,8 +2719,8 @@ btnLiveStart.addEventListener("click", async () => {
         btnLiveExportCsv.disabled = liveRows.length === 0;
         liveProgressFill.style.width = "100%";
         liveStatusText.textContent = chkRecordOverlay?.checked
-          ? `분석 및 스켈레톤 영상 녹화 완료: 총 ${liveRows.length} 프레임 (상단 [스켈레톤 영상 저장] · [분석 CSV 다운로드] 및 아래 심판 해설 나레이션 이용 가능)`
-          : `분석 완료: 총 ${liveRows.length} 프레임 생체역학 지표 추출 완료`;
+          ? `구간 분석${rangeTag} 및 영상 녹화 완료: 총 ${liveRows.length} 프레임 (상단 [분석 영상 저장] · [분석 CSV 다운로드] 및 아래 심판 해설 나레이션 이용 가능)`
+          : `구간 분석${rangeTag} 완료: 총 ${liveRows.length} 프레임 생체역학 지표 추출 완료`;
         renderFeedbackList(document.getElementById("live-feedback-list"), buildCoachingFeedback(liveRows));
         if (typeof liveAnalysisCorner !== "undefined") liveAnalysisCorner.update(liveRows);
         return;
@@ -2527,8 +2781,9 @@ btnLiveStart.addEventListener("click", async () => {
         drawCompositeOverlayFrame(liveRows.length, curTimeSec, stab);
 
         liveFrameReadout.textContent = `분석 프레임: ${liveRows.length} (${curTimeSec.toFixed(2)}s)`;
-        if (!isLiveStream && Number.isFinite(liveVideo.duration) && liveVideo.duration > 0) {
-          liveProgressFill.style.width = `${Math.min(100, (curTimeSec / liveVideo.duration) * 100).toFixed(1)}%`;
+        if (!isLiveStream && endSec > startSec) {
+          const pct = Math.max(0, Math.min(100, ((curTimeSec - startSec) / (endSec - startSec)) * 100));
+          liveProgressFill.style.width = `${pct.toFixed(1)}%`;
         }
         if (liveRows.length % 2 === 0) redrawLiveCharts();
       }
