@@ -124,15 +124,32 @@
           </div>
         </div>
       </div>
+
+      <div class="pipeline-ribbon" aria-label="6단계 자동화 분석 파이프라인">
+        <span class="pipeline-step"><b>01</b> YOLOv8-Pose · Re-ID</span>
+        <span class="pipeline-arrow" aria-hidden="true">→</span>
+        <span class="pipeline-step"><b>02</b> 스플라인 · 2D 칼만 복원</span>
+        <span class="pipeline-arrow" aria-hidden="true">→</span>
+        <span class="pipeline-step"><b>03</b> 생체역학 지표 계산</span>
+        <span class="pipeline-arrow" aria-hidden="true">→</span>
+        <span class="pipeline-step"><b>04</b> 스켈레톤 대시보드</span>
+        <span class="pipeline-arrow" aria-hidden="true">→</span>
+        <span class="pipeline-step"><b>05</b> 오디오 · 심판 나레이션</span>
+        <span class="pipeline-arrow" aria-hidden="true">→</span>
+        <span class="pipeline-step"><b>06</b> A4 PDF · WDSF 채점표</span>
+      </div>
     </div>
   </section>
 
   <main class="main-container">
     <div id="sample-mode-banner" class="sample-notice-bar">
-      <span>
-        현재 <strong>샘플 열람 모드</strong>입니다. <strong>브라우저 분석 AI 코칭 요약</strong> 및
-        <strong>내 영상 전문 심판위원 동작 해설 · 나레이션</strong>은 정관리자 또는 전화번호 승인을 받은 부관리자 로그인 후 이용할 수 있습니다.
-      </span>
+      <div class="sample-notice-copy">
+        <span class="sample-notice-tag">SAMPLE MODE</span>
+        <span>
+          현재 <strong>샘플 열람 모드</strong>입니다. <strong>브라우저 분석 AI 코칭 요약</strong> 및
+          <strong>내 영상 전문 심판위원 동작 해설 · 나레이션</strong>은 정관리자 또는 전화번호 승인 부관리자 로그인 후 이용할 수 있습니다.
+        </span>
+      </div>
       <button id="btn-banner-login" class="btn btn-primary" type="button">관리자 로그인 / 부관리자 신청</button>
     </div>
 
@@ -142,6 +159,7 @@
     <section id="panel-demo" class="tab-panel active" role="tabpanel">
       <div class="page-intro">
         <div>
+          <span class="section-kicker">LIVE TELEMETRY · SAMPLE DASHBOARD</span>
           <h2>왈츠(Waltz) 6단계 생체역학 분석 결과</h2>
           <p>
             YOLOv8m-Pose · ByteTrack · 의상 색상 Re-ID · 뼈 길이 제약/스플라인/2D 칼만 복원 결과를 영상과 동기화된 그래프로 확인합니다.
@@ -953,8 +971,19 @@
   </div>
 
   <footer class="site-footer">
-    <span>Dancesport Analyzer · Python 6-Stage ML Pipeline + Vercel Interactive Web Tester</span>
-    <span>로컬 실행: <code>python dancesport_pipeline.py --video waltz_sample.mp4 --out analysis_output</code></span>
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <span class="brand-mark" aria-hidden="true">DA</span>
+        <div>
+          <strong class="footer-title">Dancesport Analyzer</strong>
+          <p class="footer-desc">YOLOv8-Pose · ByteTrack · WDSF AJS 생체역학 &amp; 심판 해설 플랫폼</p>
+        </div>
+      </div>
+      <div class="footer-meta">
+        <span class="footer-cmd">로컬 실행: <code>python dancesport_pipeline.py --video waltz_sample.mp4 --out analysis_output</code></span>
+        <span class="footer-copy">6-Stage Biomechanics Pipeline · Interactive Web Suite</span>
+      </div>
+    </div>
   </footer>
 
   <script type="module" src="./app.js"></script>
