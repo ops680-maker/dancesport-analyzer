@@ -90,7 +90,7 @@ body {
 }
 
 .brand-logo-img {
-  height: 36px;
+  height: 42px;
   width: auto;
   display: block;
   border-radius: 6px;
@@ -173,15 +173,15 @@ body {
 }
 
 .hero-logo-wrap {
-  margin: 0 0 18px;
+  margin: 0 0 22px;
 }
 
 .hero-logo-img {
-  height: 54px;
+  height: clamp(78px, 8.5vw, 108px);
   max-width: 100%;
   width: auto;
   display: block;
-  border-radius: 8px;
+  border-radius: 10px;
   object-fit: contain;
 }
 
