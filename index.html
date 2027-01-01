@@ -362,19 +362,19 @@
         <button id="btn-live-pick" class="btn btn-primary" type="button">영상 파일 선택</button>
 
         <div class="url-connect-wrap">
-          <div class="url-divider">또는 영상 링크 주소(URL) 연결</div>
+          <div class="url-divider">또는 영상 링크 주소(URL) 연결 (YouTube · MP4 · GitHub · Drive)</div>
           <div class="url-input-row">
             <input
               id="live-url-input"
               class="url-input"
               type="url"
-              placeholder="https://example.com/waltz.mp4 또는 GitHub Raw · Dropbox · Google Drive 링크"
+              placeholder="YouTube 링크 (youtube.com / youtu.be / shorts) 또는 직접 MP4 · GitHub · Dropbox · Google Drive 링크"
               aria-label="분석할 영상 링크 주소"
             />
             <button id="btn-live-load-url" class="btn btn-primary" type="button">링크 연결</button>
             <button id="btn-live-fill-sample-url" class="btn" type="button">샘플 링크 입력</button>
           </div>
-          <p class="url-hint">직접 영상 URL(.mp4/.webm), GitHub Raw, Dropbox, Google Drive 링크를 자동 변환합니다. (브라우저 CORS 허용 링크 필요)</p>
+          <p class="url-hint">YouTube 링크는 내장 플레이어 재생 + 탭/화면 캡처 AI 분석을 지원하며, 직접 MP4/WebM · GitHub Raw · Dropbox · Google Drive 링크는 즉시 연결됩니다.</p>
         </div>
       </div>
 
@@ -396,6 +396,26 @@
               </label>
               <button id="btn-live-start" class="btn btn-primary" disabled>AI 포즈 분석 시작</button>
               <button id="btn-live-stop" class="btn" disabled>중지</button>
+            </div>
+          </div>
+
+          <div id="youtube-embed-box" class="youtube-embed-box hidden">
+            <div class="youtube-embed-frame-wrap">
+              <iframe
+                id="youtube-iframe"
+                title="YouTube 영상 미리보기"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowfullscreen
+              ></iframe>
+            </div>
+            <div class="youtube-bar">
+              <span class="youtube-bar-info">
+                <strong>YouTube 연결됨:</strong> 브라우저 CORS 정책상 유튜브 원본 픽셀 직접 추출은 제한되므로, 아래 버튼으로 <strong>현재 탭/유튜브 창 화면 캡처</strong>를 선택하면 실시간 AI 포즈·코칭·심판 해설 분석이 가능합니다.
+              </span>
+              <div class="btn-group">
+                <button id="btn-yt-capture" class="btn btn-primary" type="button">유튜브 화면 캡처로 AI 분석 연결</button>
+                <button id="btn-yt-close" class="btn" type="button">유튜브 닫기</button>
+              </div>
             </div>
           </div>
 

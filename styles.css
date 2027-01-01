@@ -1277,6 +1277,47 @@ body {
   }
 }
 
+/* YouTube Embed & Screen/Tab Capture Bar */
+.youtube-embed-box {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: #0f172a;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.youtube-embed-frame-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000000;
+}
+
+.youtube-embed-frame-wrap iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.youtube-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: var(--bg-subtle);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.youtube-bar-info {
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+  flex: 1 1 260px;
+}
+
 @media print {
   .site-header,
   .control-bar,

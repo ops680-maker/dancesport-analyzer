@@ -1432,11 +1432,97 @@ function loadLiveVideoSource(url, label) {
   if (btnLiveExportVideo) btnLiveExportVideo.disabled = true;
   liveProgressFill.style.width = "0%";
   liveFrameReadout.textContent = "분석 프레임: 0";
+  closeYouTubeEmbed();
+  stopScreenCapture(true);
   liveStatusText.textContent = `영상 준비 완료: ${label} — [AI 포즈 분석 시작] 버튼을 눌러 실행하세요.`;
 }
 
+const youtubeEmbedBox = document.getElementById("youtube-embed-box");
+const youtubeIframe = document.getElementById("youtube-iframe");
+const btnYtCapture = document.getElementById("btn-yt-capture");
+const btnYtClose = document.getElementById("btn-yt-close");
+let screenCaptureStream = null;
+
+function extractYouTubeVideoId(parsed) {
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, "").replace(/^m\./, "");
+  let id = "";
+  if (host === "youtu.be") {
+    id = parsed.pathname.split("/").filter(Boolean)[0] || "";
+  } else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    if (parsed.pathname === "/watch") {
+      id = parsed.searchParams.get("v") || "";
+    } else {
+      const m = parsed.pathname.match(/^\/(shorts|embed|live|v)\/([a-zA-Z0-9_-]{6,})/);
+      if (m) id = m[2];
+    }
+  }
+  return /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? id : "";
+}
+
+function closeYouTubeEmbed() {
+  if (youtubeIframe) youtubeIframe.src = "";
+  youtubeEmbedBox?.classList.add("hidden");
+}
+
+function stopScreenCapture(silent = false) {
+  if (screenCaptureStream) {
+    screenCaptureStream.getTracks().forEach((t) => t.stop());
+    screenCaptureStream = null;
+    if (liveVideo.srcObject) liveVideo.srcObject = null;
+    if (!silent) {
+      liveStatusText.textContent = "유튜브 화면 캡처 연결이 종료되었습니다.";
+    }
+  }
+}
+
+btnYtClose?.addEventListener("click", () => {
+  closeYouTubeEmbed();
+  stopScreenCapture(true);
+  liveStatusText.textContent = "유튜브 플레이어를 닫았습니다. 다른 영상 파일이나 링크를 선택해 주세요.";
+});
+
+btnYtCapture?.addEventListener("click", async () => {
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== "function") {
+    liveStatusText.textContent =
+      "현재 브라우저(모바일 등)에서는 화면 캡처 API를 지원하지 않습니다. PC Chrome/Edge에서 이용하거나 MP4 파일을 업로드해 주세요.";
+    return;
+  }
+  try {
+    if (typeof stopCamera === "function") stopCamera(true);
+    stopScreenCapture(true);
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 30, max: 30 } },
+      audio: false,
+      preferCurrentTab: true,
+    });
+    screenCaptureStream = stream;
+    const videoTrack = stream.getVideoTracks()[0];
+    if (videoTrack) {
+      videoTrack.addEventListener("ended", () => {
+        if (liveRunning) {
+          btnLiveStop.click();
+        }
+        stopScreenCapture(false);
+      });
+    }
+    if (liveObjectUrl) {
+      URL.revokeObjectURL(liveObjectUrl);
+      liveObjectUrl = null;
+    }
+    liveVideo.removeAttribute("src");
+    liveVideo.srcObject = stream;
+    liveVideo.controls = false;
+    await liveVideo.play();
+    btnLiveStart.disabled = false;
+    liveStatusText.textContent =
+      "유튜브 화면 캡처 연결 완료! 위 유튜브 영상을 재생한 뒤 [AI 포즈 분석 시작] 버튼을 누르고, 분석이 끝나면 [중지]를 눌러 코칭·심판 해설을 생성하세요.";
+  } catch (err) {
+    liveStatusText.textContent = `화면 캡처 연결 취소 또는 오류: ${err.message}`;
+  }
+});
+
 function normalizeMediaUrl(rawInput, kind = "video") {
-  const trimmed = (rawInput || "").trim();
+  let trimmed = (rawInput || "").trim();
   if (!trimmed) {
     return { error: "링크 주소(URL)를 입력해 주세요." };
   }
@@ -1444,6 +1530,11 @@ function normalizeMediaUrl(rawInput, kind = "video") {
   // Allow relative local URLs (e.g. ./waltz_sample.mp4)
   if (trimmed.startsWith("./") || trimmed.startsWith("/")) {
     return { url: trimmed, converted: false, label: trimmed };
+  }
+
+  // Auto-prepend https:// when user pastes bare domain (e.g. youtu.be/... or www.youtube.com/...)
+  if (!/^https?:\/\//i.test(trimmed) && /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(\/|$)/.test(trimmed)) {
+    trimmed = `https://${trimmed}`;
   }
 
   let parsed;
@@ -1454,9 +1545,20 @@ function normalizeMediaUrl(rawInput, kind = "video") {
   }
 
   const host = parsed.hostname.toLowerCase();
-  if (kind === "video" && (host.includes("youtube.com") || host === "youtu.be")) {
+  if (kind === "video" && (host.includes("youtube.com") || host === "youtu.be" || host.includes("youtube-nocookie.com"))) {
+    const ytId = extractYouTubeVideoId(parsed);
+    if (!ytId) {
+      return {
+        error: "유튜브 영상 ID를 찾을 수 없습니다. (예: https://www.youtube.com/watch?v=... 또는 https://youtu.be/...)",
+      };
+    }
     return {
-      error: "유튜브 링크는 브라우저 보안(CORS) 정책상 직접 픽셀 추출이 제한됩니다. MP4 직접 링크·GitHub Raw URL을 입력하거나 로컬 파일을 선택해 주세요.",
+      kind: "youtube",
+      videoId: ytId,
+      embedUrl: `https://www.youtube.com/embed/${ytId}?rel=0`,
+      url: parsed.toString(),
+      converted: true,
+      label: `YouTube (${ytId})`,
     };
   }
 
@@ -1503,6 +1605,36 @@ function loadLiveVideoFromUrl(rawUrl) {
     liveStatusText.textContent = `안내: ${res.error}`;
     return;
   }
+
+  // YouTube embed mode + tab/screen capture workflow
+  if (res.kind === "youtube") {
+    if (typeof stopCamera === "function") stopCamera(true);
+    stopScreenCapture(true);
+    if (liveObjectUrl) {
+      URL.revokeObjectURL(liveObjectUrl);
+      liveObjectUrl = null;
+    }
+    liveRunning = false;
+    liveRows = [];
+    liveBaseComL = null;
+    liveBaseComF = null;
+    liveVideo.srcObject = null;
+    liveVideo.removeAttribute("src");
+    liveVideo.load();
+    btnLiveStart.disabled = true;
+    btnLiveExportCsv.disabled = true;
+    if (btnLiveExportVideo) btnLiveExportVideo.disabled = true;
+    liveProgressFill.style.width = "0%";
+    liveFrameReadout.textContent = "분석 프레임: 0";
+
+    if (youtubeIframe) youtubeIframe.src = res.embedUrl;
+    youtubeEmbedBox?.classList.remove("hidden");
+    liveStatusText.textContent = `유튜브 영상 연결 완료 (${res.label}): 내장 플레이어에서 재생할 수 있으며, [유튜브 화면 캡처로 AI 분석 연결] 버튼을 누르면 실시간 스켈레톤·코칭·심판 해설 분석을 실행할 수 있습니다.`;
+    return;
+  }
+
+  closeYouTubeEmbed();
+  stopScreenCapture(true);
   if (liveObjectUrl) {
     URL.revokeObjectURL(liveObjectUrl);
     liveObjectUrl = null;
@@ -1916,18 +2048,28 @@ btnLiveStart.addEventListener("click", async () => {
     liveBaseComF = null;
 
     const landmarker = await ensurePoseLandmarker();
+    const isLiveStream = Boolean(liveVideo.srcObject);
     liveRunning = true;
-    liveVideo.currentTime = 0;
+    if (!isLiveStream) {
+      liveVideo.currentTime = 0;
+    }
     await liveVideo.play();
     startOverlayRecording();
-    liveStatusText.textContent = chkRecordOverlay?.checked
+    liveStatusText.textContent = isLiveStream
+      ? "유튜브 화면 캡처 실시간 AI 포즈 분석 진행 중... (종료 시 [중지] 버튼을 눌러 코칭·심판 해설을 생성하세요)"
+      : chkRecordOverlay?.checked
       ? "실시간 AI 포즈 분석 + 스켈레톤 영상 녹화 진행 중..."
       : "실시간 AI 포즈 분석 진행 중...";
 
+    const streamStartPerfMs = performance.now();
     let lastTimestampMs = -1;
     const step = () => {
       if (!liveRunning) return;
-      if (liveVideo.ended || liveVideo.paused) {
+      const streamEnded =
+        isLiveStream &&
+        (!liveVideo.srcObject ||
+          liveVideo.srcObject.getVideoTracks().every((t) => t.readyState === "ended"));
+      if (streamEnded || (!isLiveStream && (liveVideo.ended || liveVideo.paused))) {
         liveRunning = false;
         stopOverlayRecording();
         btnLiveStart.disabled = false;
@@ -1942,8 +2084,12 @@ btnLiveStart.addEventListener("click", async () => {
         return;
       }
 
-      const nowMs = Math.round(liveVideo.currentTime * 1000);
-      if (nowMs > lastTimestampMs && liveVideo.readyState >= 2) {
+      const curTimeSec = isLiveStream
+        ? (performance.now() - streamStartPerfMs) / 1000
+        : liveVideo.currentTime;
+      const nowMs = Math.round(curTimeSec * 1000);
+      const shouldSample = isLiveStream ? nowMs - lastTimestampMs >= 33 : nowMs > lastTimestampMs;
+      if (shouldSample && liveVideo.readyState >= 2) {
         lastTimestampMs = nowMs;
         const result = landmarker.detectForVideo(liveVideo, performance.now());
         // Sort poses left-to-right for consistent Leader / Follower slot assignment
@@ -1970,7 +2116,7 @@ btnLiveStart.addEventListener("click", async () => {
 
         liveRows.push({
           frame: liveRows.length,
-          time_sec: Number(liveVideo.currentTime.toFixed(3)),
+          time_sec: Number(curTimeSec.toFixed(3)),
           leader_rise_fall_pct: bL ? Number(bL.riseFall.toFixed(3)) : NaN,
           leader_shoulder_tilt_deg: bL ? Number(bL.shoulderTilt.toFixed(2)) : NaN,
           leader_spine_lean_deg: bL ? Number(bL.spineLean.toFixed(2)) : NaN,
@@ -1987,11 +2133,11 @@ btnLiveStart.addEventListener("click", async () => {
           frame_stability_score: Number.isFinite(stab) ? Number(stab.toFixed(2)) : NaN,
         });
 
-        drawCompositeOverlayFrame(liveRows.length, liveVideo.currentTime, stab);
+        drawCompositeOverlayFrame(liveRows.length, curTimeSec, stab);
 
-        liveFrameReadout.textContent = `분석 프레임: ${liveRows.length} (${liveVideo.currentTime.toFixed(2)}s)`;
-        if (liveVideo.duration > 0) {
-          liveProgressFill.style.width = `${Math.min(100, (liveVideo.currentTime / liveVideo.duration) * 100).toFixed(1)}%`;
+        liveFrameReadout.textContent = `분석 프레임: ${liveRows.length} (${curTimeSec.toFixed(2)}s)`;
+        if (!isLiveStream && Number.isFinite(liveVideo.duration) && liveVideo.duration > 0) {
+          liveProgressFill.style.width = `${Math.min(100, (curTimeSec / liveVideo.duration) * 100).toFixed(1)}%`;
         }
         if (liveRows.length % 2 === 0) redrawLiveCharts();
       }
@@ -2010,12 +2156,13 @@ btnLiveStart.addEventListener("click", async () => {
 btnLiveStop.addEventListener("click", () => {
   liveRunning = false;
   stopOverlayRecording();
-  liveVideo.pause();
+  if (!liveVideo.srcObject) liveVideo.pause();
   btnLiveStart.disabled = false;
   btnLiveStop.disabled = true;
   btnLiveExportCsv.disabled = liveRows.length === 0;
-  liveStatusText.textContent = `중지됨 (${liveRows.length} 프레임 수집됨)`;
+  liveStatusText.textContent = `분석 중지 및 완료 (${liveRows.length} 프레임 수집됨 — 아래 AI 코칭 요약·심판 해설 나레이션 및 CSV 다운로드 이용 가능)`;
   if (liveRows.length) {
+    redrawLiveCharts();
     renderFeedbackList(document.getElementById("live-feedback-list"), buildCoachingFeedback(liveRows));
     if (typeof liveAnalysisCorner !== "undefined") liveAnalysisCorner.update(liveRows);
   }
