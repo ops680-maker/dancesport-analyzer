@@ -1661,10 +1661,29 @@ select:focus-visible {
   font-size: 0.8rem;
 }
 
+.footer-brand-center {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-7) var(--container-pad-x) var(--space-3);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.footer-lab-logo {
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+  display: block;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-hairline);
+  object-fit: contain;
+}
+
 .footer-inner {
   max-width: 1200px;
   margin: 0 auto;
-  padding: var(--space-6) var(--container-pad-x) var(--space-7);
+  padding: var(--space-4) var(--container-pad-x) var(--space-7);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
