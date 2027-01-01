@@ -132,6 +132,62 @@ export class DancerTracker {
     this.lockedSlots[slotIndex] = true;
   }
 
+  /**
+   * Automatically picks which dancer slot (0=Leader, 1=Follower) a mid-analysis tap refers to.
+   * Respects single-locked mode, prioritizes a currently lost/stale slot, and otherwise
+   * scores costume color similarity + spatial proximity.
+   */
+  chooseReanchorSlot(normX, normY, aspect, t = 0, seedColor = null) {
+    const [lock0, lock1] = this.lockedSlots;
+    if (lock0 && !lock1) return 0;
+    if (lock1 && !lock0) return 1;
+
+    const [s0, s1] = this.slots;
+    if (s0 && !s1) return 0;
+    if (s1 && !s0) return 1;
+    if (!s0 && !s1) return 0;
+
+    // If one dancer was recently lost (>0.25s) while the other is actively tracked, snap the lost one
+    const stale0 = t - s0.t > 0.25;
+    const stale1 = t - s1.t > 0.25;
+    if (stale0 && !stale1) return 0;
+    if (stale1 && !stale0) return 1;
+
+    const k = Number.isFinite(aspect) && aspect > 0 ? aspect : 1;
+    const tap = { x: normX * k, y: normY };
+    const score = (slot) => {
+      const refT = Math.max(slot.torso || 0.16, 0.12);
+      const spatial = Math.min(3.5, dist(slot.center, tap) / refT);
+      const cDist = colorDistance(slot.anchorColor ?? slot.color, seedColor);
+      return spatial + (cDist !== null ? cDist * 3.0 : 0);
+    };
+    return score(s0) <= score(s1) ? 0 : 1;
+  }
+
+  /**
+   * Immediately snaps a dancer slot to a user-clicked/tapped location during live analysis.
+   * Resets 3-zone costume signature so the next matched frame at the clicked spot re-learns cleanly.
+   */
+  reanchorAt(slotIndex, normX, normY, aspect, t = 0, seedColor = null) {
+    if (slotIndex !== 0 && slotIndex !== 1) return;
+    const prev = this.slots[slotIndex];
+    const k = Number.isFinite(aspect) && aspect > 0 ? aspect : 1;
+    const color = seedColor ? [...seedColor] : prev?.anchorColor ? [...prev.anchorColor] : null;
+    this.slots[slotIndex] = {
+      center: { x: normX * k, y: normY },
+      torso: prev?.torso ?? 0.16,
+      bodySpan: prev?.bodySpan ?? null,
+      vel: { x: 0, y: 0 },
+      color,
+      anchorColor: color ? [...color] : null,
+      zoneColors: null,
+      anchorZoneColors: null,
+      t,
+      manual: true,
+    };
+    this.lockedSlots[slotIndex] = true;
+  }
+
   swap() {
     this.slots.reverse();
     this.lockedSlots.reverse();

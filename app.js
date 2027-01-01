@@ -6,7 +6,7 @@
  *   3. Local 3_biomechanics.csv drag-and-drop report viewer
  */
 
-import { DancerTracker, samplePointColor, sampleTorsoColor, sampleZoneColors, swapRoles, toIsotropic } from "./pose-math.js?v=20270101i";
+import { DancerTracker, samplePointColor, sampleTorsoColor, sampleZoneColors, swapRoles, toIsotropic } from "./pose-math.js?v=20270101j";
 
 const COLORS = {
   leader: "#0c6e9e",
@@ -1879,7 +1879,40 @@ function drawPoseOverlay(poses = []) {
       drawTargetCrosshair(ctx, pt.x * vw, pt.y * vh, color, `${prefix} 지정`, vw);
     });
   }
+
+  // 3) Brief tap ripple confirmation when user clicks/taps to re-anchor during live analysis
+  if (liveTapRipple) {
+    const rem = liveTapRipple.until - performance.now();
+    if (rem > 0) {
+      const progress = 1 - rem / 550;
+      const alpha = Math.max(0, 1 - progress);
+      const baseR = Math.max(14, vw / 64);
+      const rx = liveTapRipple.x * vw;
+      const ry = liveTapRipple.y * vh;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = liveTapRipple.color;
+      ctx.lineWidth = Math.max(2.5, vw / 420);
+      ctx.beginPath();
+      ctx.arc(rx, ry, baseR + progress * baseR * 1.4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.font = `700 ${Math.max(12, Math.round(vw / 78))}px system-ui, sans-serif`;
+      const tw = ctx.measureText(liveTapRipple.label).width + 10;
+      const th = Math.max(18, Math.round(vw / 56));
+      ctx.fillStyle = liveTapRipple.color;
+      ctx.fillRect(rx - tw / 2, Math.max(6, ry - baseR - th - 4), tw, th);
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(liveTapRipple.label, rx, Math.max(6, ry - baseR - th - 4) + th / 2);
+      ctx.restore();
+    } else {
+      liveTapRipple = null;
+    }
+  }
 }
+
+let liveTapRipple = null; // { x, y, color, label, until }
 
 const liveTimeStartInput = document.getElementById("live-time-start-input");
 const liveTimeEndInput = document.getElementById("live-time-end-input");
@@ -1907,25 +1940,32 @@ function updateTargetHintUI() {
 
   if (span) {
     if (livePickSlot === 0) {
-      span.innerHTML = "🎯 <strong>리더(청색)</strong> 선수의 몸통을 영상 위에서 1번 클릭하세요. (의상 색·체형 자동 학습)";
+      span.innerHTML = liveRunning
+        ? "🎯 <strong>리더 재고정 대기</strong> — 영상 위 리더를 클릭/터치하면 즉시 그 위치로 스냅합니다."
+        : "🎯 <strong>리더(청색)</strong> 선수의 몸통을 영상 위에서 1번 클릭하세요. (의상 색·체형 자동 학습)";
     } else if (livePickSlot === 1) {
-      span.innerHTML = "🎯 <strong>팔로워(적색)</strong> 선수의 몸통을 영상 위에서 1번 클릭하세요. (의상 색·체형 자동 학습)";
+      span.innerHTML = liveRunning
+        ? "🎯 <strong>팔로워 재고정 대기</strong> — 영상 위 팔로워를 클릭/터치하면 즉시 그 위치로 스냅합니다."
+        : "🎯 <strong>팔로워(적색)</strong> 선수의 몸통을 영상 위에서 1번 클릭하세요. (의상 색·체형 자동 학습)";
+    } else if (liveRunning) {
+      span.innerHTML =
+        "⚡ <strong>원터치 보정 활성</strong> — 추적이 다른 커플로 튀면 영상 위 원래 선수를 바로 클릭/터치해 즉시 재고정하세요.";
     } else if (hasL && hasF) {
-      span.innerHTML = `<strong>지정한 리더·팔로워 커플 단독 추적 준비 완료</strong> — 의상 색 분포(상·중·하)와 체형 크기를 자동 학습해 다른 커플·관중을 무시합니다.`;
+      span.innerHTML = `<strong>지정한 리더·팔로워 커플 단독 추적 준비 완료</strong> — 의상 색 분포(상·중·하)와 체형 크기를 자동 학습하며, 분석 중에도 클릭/터치로 즉시 재고정할 수 있습니다.`;
     } else if (hasL) {
       span.innerHTML = `<strong>지정한 리더만 단독 추적</strong> (의상 색·체형 자동 학습) — 팔로워도 함께 보려면 🎯 팔로워 클릭 지정을 추가하세요.`;
     } else if (hasF) {
       span.innerHTML = `<strong>지정한 팔로워만 단독 추적</strong> (의상 색·체형 자동 학습) — 리더도 함께 보려면 🎯 리더 클릭 지정을 추가하세요.`;
     } else {
       span.innerHTML =
-        "추적점 미지정 (자동 추적) — <strong>🎯 리더/팔로워 클릭 지정</strong>으로 선수를 1번만 클릭하면 의상 색 분포와 체형을 자동 학습해 단독 추적합니다.";
+        "추적점 미지정 (자동 추적) — <strong>🎯 리더/팔로워 클릭 지정</strong>으로 선수를 1번 클릭하거나, 분석 도중 클릭/터치해 추적을 즉시 재고정할 수 있습니다.";
     }
   }
   btnPickLeader?.classList.toggle("active", livePickSlot === 0);
   btnPickLeader?.classList.toggle("btn-toggle", livePickSlot === 0);
   btnPickFollower?.classList.toggle("active", livePickSlot === 1);
   btnPickFollower?.classList.toggle("btn-toggle", livePickSlot === 1);
-  liveCanvas.classList.toggle("picking", livePickSlot !== null);
+  liveCanvas.classList.toggle("picking", livePickSlot !== null || liveRunning);
 }
 
 function setPickMode(slot) {
@@ -1933,7 +1973,8 @@ function setPickMode(slot) {
     livePickSlot = null;
   } else {
     livePickSlot = slot;
-    if (!liveVideo.paused && !liveVideo.srcObject) liveVideo.pause();
+    // Pause only during setup; during live analysis, keep playing for seamless one-touch re-anchoring
+    if (!liveRunning && !liveVideo.paused && !liveVideo.srcObject) liveVideo.pause();
   }
   updateTargetHintUI();
 }
@@ -1944,12 +1985,13 @@ btnPickFollower?.addEventListener("click", () => setPickMode(1));
 btnClearTargets?.addEventListener("click", () => {
   liveAnchors = [null, null];
   livePickSlot = null;
+  liveTapRipple = null;
   updateTargetHintUI();
   drawPoseOverlay(liveRunning ? liveLastPoses : []);
 });
 
 liveCanvas?.addEventListener("click", (ev) => {
-  if (livePickSlot === null) return;
+  if (livePickSlot === null && !liveRunning) return;
   const rect = liveCanvas.getBoundingClientRect();
   const vw = liveVideo.videoWidth || rect.width || 16;
   const vh = liveVideo.videoHeight || rect.height || 9;
@@ -1969,11 +2011,23 @@ liveCanvas?.addEventListener("click", (ev) => {
   const normX = Math.max(0, Math.min(1, (ev.clientX - rect.left - offX) / Math.max(1, drawW)));
   const normY = Math.max(0, Math.min(1, (ev.clientY - rect.top - offY) / Math.max(1, drawH)));
   const sampledColor = sampleFrameColorAt(normX, normY);
-  const slot = livePickSlot;
+  const curT = liveVideo.currentTime || 0;
+
+  const slot =
+    livePickSlot !== null
+      ? livePickSlot
+      : liveTracker.chooseReanchorSlot(normX, normY, vidAspect, curT, sampledColor);
 
   liveAnchors[slot] = { x: normX, y: normY, color: sampledColor };
   if (liveRunning) {
-    liveTracker.seedAnchor(slot, normX, normY, vidAspect, liveVideo.currentTime || 0, sampledColor);
+    liveTracker.reanchorAt(slot, normX, normY, vidAspect, curT, sampledColor);
+    liveTapRipple = {
+      x: normX,
+      y: normY,
+      color: slot === 0 ? "#38bdf8" : "#fb7185",
+      label: slot === 0 ? "L 재고정" : "F 재고정",
+      until: performance.now() + 550,
+    };
   }
   livePickSlot = null;
   updateTargetHintUI();
@@ -2918,6 +2972,8 @@ btnLiveStart.addEventListener("click", async () => {
     });
 
     liveRunning = true;
+    liveTapRipple = null;
+    updateTargetHintUI();
     if (!isLiveStream) {
       liveVideo.currentTime = startSec;
     }
@@ -2944,6 +3000,8 @@ btnLiveStart.addEventListener("click", async () => {
       }
       if (streamEnded || reachedRangeEnd || (!isLiveStream && (liveVideo.ended || liveVideo.paused))) {
         liveRunning = false;
+        liveTapRipple = null;
+        updateTargetHintUI();
         stopOverlayRecording();
         btnLiveStart.disabled = false;
         btnLiveStop.disabled = true;
@@ -3024,6 +3082,8 @@ btnLiveStart.addEventListener("click", async () => {
     requestAnimationFrame(step);
   } catch (err) {
     liveRunning = false;
+    liveTapRipple = null;
+    updateTargetHintUI();
     stopOverlayRecording();
     btnLiveStart.disabled = false;
     btnLiveStop.disabled = true;
@@ -3033,6 +3093,8 @@ btnLiveStart.addEventListener("click", async () => {
 
 btnLiveStop.addEventListener("click", () => {
   liveRunning = false;
+  liveTapRipple = null;
+  updateTargetHintUI();
   stopOverlayRecording();
   if (!liveVideo.srcObject) liveVideo.pause();
   btnLiveStart.disabled = false;
