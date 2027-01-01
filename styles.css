@@ -1854,9 +1854,69 @@ body {
   }
 }
 
+/* 3-Corner Switcher Bar Directly Below Video */
+.subcorner-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border-strong);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+
+.subcorner-btn {
+  appearance: none;
+  border: none;
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 13px 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.subcorner-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+
+.subcorner-btn.active {
+  background: var(--ink-primary);
+  color: #ffffff;
+}
+
+.subcorner-num {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  opacity: 0.7;
+}
+
+.subcorner-panel {
+  display: none;
+}
+
+.subcorner-panel.active {
+  display: block;
+}
+
+@media (max-width: 760px) {
+  .subcorner-bar {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media print {
   .site-header,
   .hero-stage,
+  .subcorner-bar,
   .control-bar,
   .upload-dropzone,
   .deliverables-bar,

@@ -265,7 +265,19 @@
         </div>
       </div>
 
-      <div class="corner-grid">
+      <div class="subcorner-bar" role="tablist" aria-label="샘플 분석 3개 코너 전환">
+        <button id="btn-demo-corner-segments" class="subcorner-btn active" type="button" role="tab" aria-selected="true" data-corner-group="demo" data-corner="segments">
+          <span class="subcorner-num">01</span>동영상 구간별 정밀 분석
+        </button>
+        <button id="btn-demo-corner-narration" class="subcorner-btn" type="button" role="tab" aria-selected="false" data-corner-group="demo" data-corner="narration">
+          <span class="subcorner-num">02</span>전문 심판위원 상담해설지 · 나레이션
+        </button>
+        <button id="btn-demo-corner-report" class="subcorner-btn" type="button" role="tab" aria-selected="false" data-corner-group="demo" data-corner="report">
+          <span class="subcorner-num">03</span>WDSF 심사 채점표 · AI 코칭 리포트
+        </button>
+      </div>
+
+      <div id="demo-corner-segments" class="subcorner-panel active" data-corner-group="demo" data-corner="segments">
         <div class="surface-panel">
           <div class="panel-header">
             <div>
@@ -275,7 +287,9 @@
           </div>
           <div id="demo-segment-grid" class="segment-grid"></div>
         </div>
+      </div>
 
+      <div id="demo-corner-narration" class="subcorner-panel" data-corner-group="demo" data-corner="narration">
         <div id="demo-narration-panel" class="surface-panel">
           <div class="panel-header">
             <div>
@@ -326,111 +340,113 @@
         </div>
       </div>
 
-      <div class="details-grid">
-        <div class="surface-panel">
-          <div class="panel-header">
-            <h3 class="panel-title">댄서별 세부 생체역학 요약</h3>
-            <span class="panel-subtitle">Leader (ID 1) vs Follower (ID 2)</span>
+      <div id="demo-corner-report" class="subcorner-panel" data-corner-group="demo" data-corner="report">
+        <div class="details-grid">
+          <div class="surface-panel">
+            <div class="panel-header">
+              <h3 class="panel-title">댄서별 세부 생체역학 요약</h3>
+              <span class="panel-subtitle">Leader (ID 1) vs Follower (ID 2)</span>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>생체역학 항목</th>
+                  <th>Leader (ID 1)</th>
+                  <th>Follower (ID 2)</th>
+                </tr>
+              </thead>
+              <tbody id="demo-summary-tbody"></tbody>
+            </table>
           </div>
+
+          <div class="surface-panel">
+            <div class="panel-header">
+              <h3 class="panel-title">맞춤형 AI 코칭 피드백</h3>
+              <span class="panel-subtitle">CSV 수치 기반 자동 생성</span>
+            </div>
+            <ul id="demo-feedback-list" class="feedback-list"></ul>
+          </div>
+        </div>
+
+        <div class="surface-panel" style="margin-bottom: 22px;">
+          <div class="panel-header">
+            <div>
+              <h3 class="panel-title">WDSF AJS 공식 심사 채점표 (AI 참고 점수 + 심판 최종 입력)</h3>
+              <span id="wdsf-band-subtitle" class="panel-subtitle">종목별 DANCE_RULES 임계값에 따라 TQ·PS AI 참고 점수가 자동 환산되며, 심판 점수를 직접 입력해 CSV로 저장할 수 있습니다.</span>
+            </div>
+            <div class="wdsf-controls">
+              <input id="wdsf-couple-input" class="field-input" type="text" value="C-001" aria-label="커플 번호" />
+              <select id="wdsf-dance-select" class="field-select" aria-label="종목 선택">
+                <option value="Waltz" selected>Waltz (왈츠)</option>
+                <option value="Tango">Tango (탱고)</option>
+                <option value="Rumba">Rumba (룸바)</option>
+                <option value="ChaChaCha">ChaChaCha (차차차)</option>
+              </select>
+              <button id="btn-wdsf-download" class="btn btn-primary">7_wdsf_judging_sheet.csv 다운로드</button>
+            </div>
+          </div>
+
+          <div class="wdsf-score-strip">
+            <div class="wdsf-score-box">
+              <span class="wdsf-code">TQ · Balance &amp; Posture</span>
+              <span id="wdsf-score-tq-bal" class="wdsf-val">--</span>
+              <span class="wdsf-sub">축 안정성 참고 (/10)</span>
+            </div>
+            <div class="wdsf-score-box">
+              <span class="wdsf-code">TQ · Frame &amp; Hold</span>
+              <span id="wdsf-score-tq-frm" class="wdsf-val">--</span>
+              <span class="wdsf-sub">팔꿈치 유지 참고 (/10)</span>
+            </div>
+            <div class="wdsf-score-box">
+              <span class="wdsf-code">TQ · AI 종합 참고</span>
+              <span id="wdsf-score-tq-total" class="wdsf-val">--</span>
+              <span class="wdsf-sub">기술·자세 종합 (/10)</span>
+            </div>
+            <div class="wdsf-score-box">
+              <span class="wdsf-code">PS · Partnering Skill</span>
+              <span id="wdsf-score-ps" class="wdsf-val">--</span>
+              <span class="wdsf-sub">중심거리 CV 참고 (/10)</span>
+            </div>
+            <div class="wdsf-score-box total">
+              <span class="wdsf-code">심판 입력 합계</span>
+              <span id="wdsf-judge-sum" class="wdsf-val">--</span>
+              <span id="wdsf-score-band" class="wdsf-sub">수동 입력 시 자동 합산</span>
+            </div>
+          </div>
+
           <table class="data-table">
             <thead>
               <tr>
-                <th>생체역학 항목</th>
-                <th>Leader (ID 1)</th>
-                <th>Follower (ID 2)</th>
+                <th>WDSF 영역</th>
+                <th>세부 항목</th>
+                <th>AI 측정값</th>
+                <th>AI 참고(10)</th>
+                <th>심판 최종(10)</th>
+                <th>비고 (Notes)</th>
               </tr>
             </thead>
-            <tbody id="demo-summary-tbody"></tbody>
+            <tbody id="wdsf-sheet-tbody"></tbody>
           </table>
         </div>
 
         <div class="surface-panel">
-          <div class="panel-header">
-            <h3 class="panel-title">맞춤형 AI 코칭 피드백</h3>
-            <span class="panel-subtitle">CSV 수치 기반 자동 생성</span>
+          <div class="deliverables-bar">
+            <div>
+              <h3 class="panel-title">파이프라인 산출물 다운로드 (6단계 + WDSF 채점표)</h3>
+              <span class="panel-subtitle">Python 파이프라인(`dancesport_pipeline.py` · `wdsf_judging.py`) 실행 결과 파일</span>
+            </div>
+            <div class="btn-group">
+              <a class="btn" href="./analysis_output/1_raw_keypoints.csv" download>1_raw_keypoints.csv</a>
+              <a class="btn" href="./analysis_output/2_restored_keypoints.csv" download>2_restored_keypoints.csv</a>
+              <a class="btn" href="./analysis_output/3_biomechanics.csv" download>3_biomechanics.csv</a>
+              <a class="btn" href="./analysis_output/7_wdsf_judging_sheet.csv" download>7_wdsf_judging_sheet.csv</a>
+              <a class="btn" href="./analysis_output/5_dancesport_dashboard_with_audio.mp4" download>대시보드 MP4</a>
+              <a class="btn btn-primary" href="./analysis_output/6_coaching_report.pdf" download>A4 코칭 PDF</a>
+            </div>
           </div>
-          <ul id="demo-feedback-list" class="feedback-list"></ul>
-        </div>
-      </div>
-
-      <div class="surface-panel" style="margin-bottom: 22px;">
-        <div class="panel-header">
-          <div>
-            <h3 class="panel-title">WDSF AJS 공식 심사 채점표 (AI 참고 점수 + 심판 최종 입력)</h3>
-            <span id="wdsf-band-subtitle" class="panel-subtitle">종목별 DANCE_RULES 임계값에 따라 TQ·PS AI 참고 점수가 자동 환산되며, 심판 점수를 직접 입력해 CSV로 저장할 수 있습니다.</span>
+          <div id="pdf-preview-wrap" class="pdf-frame-wrap">
+            <iframe src="./analysis_output/6_coaching_report.pdf" title="A4 코칭 피드백 PDF 리포트"></iframe>
           </div>
-          <div class="wdsf-controls">
-            <input id="wdsf-couple-input" class="field-input" type="text" value="C-001" aria-label="커플 번호" />
-            <select id="wdsf-dance-select" class="field-select" aria-label="종목 선택">
-              <option value="Waltz" selected>Waltz (왈츠)</option>
-              <option value="Tango">Tango (탱고)</option>
-              <option value="Rumba">Rumba (룸바)</option>
-              <option value="ChaChaCha">ChaChaCha (차차차)</option>
-            </select>
-            <button id="btn-wdsf-download" class="btn btn-primary">7_wdsf_judging_sheet.csv 다운로드</button>
-          </div>
-        </div>
-
-        <div class="wdsf-score-strip">
-          <div class="wdsf-score-box">
-            <span class="wdsf-code">TQ · Balance &amp; Posture</span>
-            <span id="wdsf-score-tq-bal" class="wdsf-val">--</span>
-            <span class="wdsf-sub">축 안정성 참고 (/10)</span>
-          </div>
-          <div class="wdsf-score-box">
-            <span class="wdsf-code">TQ · Frame &amp; Hold</span>
-            <span id="wdsf-score-tq-frm" class="wdsf-val">--</span>
-            <span class="wdsf-sub">팔꿈치 유지 참고 (/10)</span>
-          </div>
-          <div class="wdsf-score-box">
-            <span class="wdsf-code">TQ · AI 종합 참고</span>
-            <span id="wdsf-score-tq-total" class="wdsf-val">--</span>
-            <span class="wdsf-sub">기술·자세 종합 (/10)</span>
-          </div>
-          <div class="wdsf-score-box">
-            <span class="wdsf-code">PS · Partnering Skill</span>
-            <span id="wdsf-score-ps" class="wdsf-val">--</span>
-            <span class="wdsf-sub">중심거리 CV 참고 (/10)</span>
-          </div>
-          <div class="wdsf-score-box total">
-            <span class="wdsf-code">심판 입력 합계</span>
-            <span id="wdsf-judge-sum" class="wdsf-val">--</span>
-            <span id="wdsf-score-band" class="wdsf-sub">수동 입력 시 자동 합산</span>
-          </div>
-        </div>
-
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>WDSF 영역</th>
-              <th>세부 항목</th>
-              <th>AI 측정값</th>
-              <th>AI 참고(10)</th>
-              <th>심판 최종(10)</th>
-              <th>비고 (Notes)</th>
-            </tr>
-          </thead>
-          <tbody id="wdsf-sheet-tbody"></tbody>
-        </table>
-      </div>
-
-      <div class="surface-panel">
-        <div class="deliverables-bar">
-          <div>
-            <h3 class="panel-title">파이프라인 산출물 다운로드 (6단계 + WDSF 채점표)</h3>
-            <span class="panel-subtitle">Python 파이프라인(`dancesport_pipeline.py` · `wdsf_judging.py`) 실행 결과 파일</span>
-          </div>
-          <div class="btn-group">
-            <a class="btn" href="./analysis_output/1_raw_keypoints.csv" download>1_raw_keypoints.csv</a>
-            <a class="btn" href="./analysis_output/2_restored_keypoints.csv" download>2_restored_keypoints.csv</a>
-            <a class="btn" href="./analysis_output/3_biomechanics.csv" download>3_biomechanics.csv</a>
-            <a class="btn" href="./analysis_output/7_wdsf_judging_sheet.csv" download>7_wdsf_judging_sheet.csv</a>
-            <a class="btn" href="./analysis_output/5_dancesport_dashboard_with_audio.mp4" download>대시보드 MP4</a>
-            <a class="btn btn-primary" href="./analysis_output/6_coaching_report.pdf" download>A4 코칭 PDF</a>
-          </div>
-        </div>
-        <div id="pdf-preview-wrap" class="pdf-frame-wrap">
-          <iframe src="./analysis_output/6_coaching_report.pdf" title="A4 코칭 피드백 PDF 리포트"></iframe>
         </div>
       </div>
     </section>
@@ -592,7 +608,19 @@
         </div>
       </div>
 
-      <div class="corner-grid">
+      <div class="subcorner-bar" role="tablist" aria-label="내 영상 분석 3개 코너 전환">
+        <button id="btn-live-corner-segments" class="subcorner-btn active" type="button" role="tab" aria-selected="true" data-corner-group="live" data-corner="segments">
+          <span class="subcorner-num">01</span>내 영상 구간별 정밀 분석
+        </button>
+        <button id="btn-live-corner-narration" class="subcorner-btn" type="button" role="tab" aria-selected="false" data-corner-group="live" data-corner="narration">
+          <span class="subcorner-num">02</span>전문 심판위원 상담해설지 · 나레이션
+        </button>
+        <button id="btn-live-corner-coaching" class="subcorner-btn" type="button" role="tab" aria-selected="false" data-corner-group="live" data-corner="coaching">
+          <span class="subcorner-num">03</span>브라우저 분석 AI 코칭 요약
+        </button>
+      </div>
+
+      <div id="live-corner-segments" class="subcorner-panel active" data-corner-group="live" data-corner="segments">
         <div class="surface-panel">
           <div class="panel-header">
             <div>
@@ -607,7 +635,9 @@
             </div>
           </div>
         </div>
+      </div>
 
+      <div id="live-corner-narration" class="subcorner-panel" data-corner-group="live" data-corner="narration">
         <div id="live-narration-panel" class="surface-panel">
           <div class="panel-header">
             <div>
@@ -657,14 +687,16 @@
         </div>
       </div>
 
-      <div class="surface-panel">
-        <div class="panel-header">
-          <h3 class="panel-title">브라우저 분석 AI 코칭 요약</h3>
-          <button id="btn-live-print" class="btn">현재 결과 A4 인쇄/PDF 저장</button>
+      <div id="live-corner-coaching" class="subcorner-panel" data-corner-group="live" data-corner="coaching">
+        <div class="surface-panel">
+          <div class="panel-header">
+            <h3 class="panel-title">브라우저 분석 AI 코칭 요약</h3>
+            <button id="btn-live-print" class="btn">현재 결과 A4 인쇄/PDF 저장</button>
+          </div>
+          <ul id="live-feedback-list" class="feedback-list">
+            <li class="feedback-item">영상 분석을 실행하면 생체역학 수치 기반 코칭 피드백이 여기에 표시됩니다.</li>
+          </ul>
         </div>
-        <ul id="live-feedback-list" class="feedback-list">
-          <li class="feedback-item">영상 분석을 실행하면 생체역학 수치 기반 코칭 피드백이 여기에 표시됩니다.</li>
-        </ul>
       </div>
     </section>
 

@@ -595,6 +595,22 @@ document.getElementById("btn-index-demo")?.addEventListener("click", () => activ
 document.getElementById("btn-index-live")?.addEventListener("click", () => activateTab("live"));
 document.getElementById("btn-index-csv")?.addEventListener("click", () => activateTab("csv"));
 
+// 3-Corner Switcher Bar directly below video (Demo & Live tabs)
+document.querySelectorAll(".subcorner-btn[data-corner-group]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const group = btn.dataset.cornerGroup;
+    const corner = btn.dataset.corner;
+    document.querySelectorAll(`.subcorner-btn[data-corner-group="${group}"]`).forEach((b) => {
+      const active = b.dataset.corner === corner;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", String(active));
+    });
+    document.querySelectorAll(`.subcorner-panel[data-corner-group="${group}"]`).forEach((p) => {
+      p.classList.toggle("active", p.dataset.corner === corner);
+    });
+  });
+});
+
 // ============================================================================
 // Auth Modal & Master Admin UI Controls
 // ============================================================================
@@ -1234,7 +1250,11 @@ const btnTogglePdf = document.getElementById("btn-toggle-pdf");
 const pdfPreviewWrap = document.getElementById("pdf-preview-wrap");
 btnTogglePdf.addEventListener("click", () => {
   const isOpen = pdfPreviewWrap.classList.toggle("open");
-  btnTogglePdf.textContent = isOpen ? "PDF 미리보기 닫기" : "A4 PDF 리포트 미리보기";
+  btnTogglePdf.textContent = isOpen ? "PDF 미리보기 닫기" : "A4 PDF 미리보기";
+  if (isOpen) {
+    document.getElementById("btn-demo-corner-report")?.click();
+    pdfPreviewWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
 });
 
 async function loadDemoData() {
