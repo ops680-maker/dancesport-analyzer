@@ -48,26 +48,31 @@
   <header class="site-header">
     <div class="header-inner">
       <div id="btn-brand-home" class="brand-block is-home" role="button" tabindex="0" title="첫 메인화면으로 이동">
-        <img src="./realdance_ai_logo.png" alt="RealDance AI — AI Biomechanics &amp; WDSF Judging System" class="brand-logo-img" />
+        <img src="./realdance_ai_logo.png" alt="RealDance AI" class="brand-logo-img" />
       </div>
-      <nav class="nav-tabs" role="tablist" aria-label="분석 모드 전환">
-        <button id="tab-btn-demo" class="nav-tab" role="tab" aria-selected="false" data-tab="demo">
-          샘플 분석
-        </button>
-        <button id="tab-btn-live" class="nav-tab locked" role="tab" aria-selected="false" data-tab="live">
-          🔒 내 영상 분석
-        </button>
-        <button id="tab-btn-csv" class="nav-tab locked" role="tab" aria-selected="false" data-tab="csv">
-          🔒 CSV 뷰어
-        </button>
-        <button id="tab-btn-admin" class="nav-tab hidden" role="tab" aria-selected="false" data-tab="admin">
-          정관리자 관리<span id="admin-pending-badge" class="pending-pill hidden">0</span>
-        </button>
-      </nav>
-      <div class="auth-bar">
-        <span id="auth-role-badge" class="role-badge">샘플 모드</span>
-        <button id="btn-open-auth" class="btn btn-primary" type="button">관리자 로그인</button>
-        <button id="btn-logout" class="btn hidden" type="button">로그아웃</button>
+      <span class="header-slogan">감각으로 추던 춤, 데이터로 증명하다.</span>
+    </div>
+    <div class="header-menu-bar">
+      <div class="header-menu-inner">
+        <nav class="nav-tabs" role="tablist" aria-label="분석 모드 전환">
+          <button id="tab-btn-demo" class="nav-tab" role="tab" aria-selected="false" data-tab="demo">
+            샘플 분석
+          </button>
+          <button id="tab-btn-live" class="nav-tab locked" role="tab" aria-selected="false" data-tab="live">
+            🔒 내 영상 분석
+          </button>
+          <button id="tab-btn-csv" class="nav-tab locked" role="tab" aria-selected="false" data-tab="csv">
+            🔒 CSV 뷰어
+          </button>
+          <button id="tab-btn-admin" class="nav-tab hidden" role="tab" aria-selected="false" data-tab="admin">
+            정관리자 관리<span id="admin-pending-badge" class="pending-pill hidden">0</span>
+          </button>
+        </nav>
+        <div class="auth-bar">
+          <span id="auth-role-badge" class="role-badge">샘플 모드</span>
+          <button id="btn-open-auth" class="menu-action-btn menu-action-primary" type="button">관리자 로그인</button>
+          <button id="btn-logout" class="menu-action-btn hidden" type="button">로그아웃</button>
+        </div>
       </div>
     </div>
   </header>

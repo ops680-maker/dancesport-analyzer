@@ -89,26 +89,31 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
-/* Header & Underline Navigation */
+/* Header & Segmented Button Bar Navigation */
 .site-header {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.98);
   backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--border-hairline);
 }
 
 .header-inner {
   max-width: 1200px;
   margin: 0 auto;
   padding: 0 var(--container-pad-x);
-  min-height: 64px;
+  min-height: 56px;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-5);
+  gap: var(--space-4);
+}
+
+.header-slogan {
+  font-size: 0.84rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--ink-secondary);
 }
 
 .brand-block {
@@ -116,7 +121,7 @@ select:focus-visible {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  padding: 9px 0 7px;
+  padding: 7px 0 5px;
   border-bottom: 2px solid transparent;
   transition: border-color 0.15s ease, opacity 0.15s ease;
 }
@@ -130,7 +135,7 @@ select:focus-visible {
 }
 
 .brand-logo-img {
-  height: 42px;
+  height: 38px;
   width: auto;
   display: block;
   border-radius: 6px;
@@ -155,39 +160,123 @@ select:focus-visible {
   font-weight: 500;
 }
 
-.nav-tabs {
+/* Full-Width Segmented Menu Button Bar */
+.header-menu-bar {
+  width: 100%;
+  background: #121723;
+  border-top: 1px solid rgba(198, 161, 91, 0.24);
+  border-bottom: 1px solid rgba(198, 161, 91, 0.28);
+}
+
+.header-menu-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 var(--container-pad-x);
   display: flex;
   align-items: stretch;
-  gap: 4px;
+}
+
+.nav-tabs {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
   background: transparent;
   padding: 0;
+  border-left: 1px solid rgba(244, 241, 234, 0.14);
 }
 
 .nav-tab {
+  flex: 1 1 0;
   appearance: none;
   border: none;
+  border-right: 1px solid rgba(244, 241, 234, 0.14);
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: var(--ink-secondary);
+  color: rgba(244, 241, 234, 0.82);
   font-family: var(--font-sans);
   font-size: 0.88rem;
-  font-weight: 500;
-  padding: 18px 12px 16px;
+  font-weight: 600;
+  padding: 12px var(--space-4) 10px;
   border-radius: 0;
   cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease;
+  white-space: nowrap;
+  text-align: center;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .nav-tab:hover {
-  color: var(--ink-primary);
+  background: rgba(255, 255, 255, 0.06);
+  color: #faf8f4;
 }
 
 .nav-tab.active {
-  background: transparent;
-  color: var(--ink-primary);
+  background: rgba(198, 161, 91, 0.14);
+  color: #faf8f4;
   font-weight: 700;
-  border-bottom-color: var(--ink-primary);
+  border-bottom-color: var(--gold);
   box-shadow: none;
+}
+
+.header-menu-bar .auth-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  flex-shrink: 0;
+}
+
+.header-menu-bar .role-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--space-4);
+  border: none;
+  border-right: 1px solid rgba(244, 241, 234, 0.14);
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(244, 241, 234, 0.78);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.header-menu-bar .role-badge.master {
+  background: rgba(198, 161, 91, 0.22);
+  color: var(--gold);
+}
+
+.header-menu-bar .role-badge.sub {
+  background: rgba(21, 111, 69, 0.28);
+  color: #86efac;
+}
+
+.menu-action-btn {
+  appearance: none;
+  border: none;
+  border-right: 1px solid rgba(244, 241, 234, 0.14);
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f4f1ea;
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  font-weight: 700;
+  padding: 12px var(--space-5);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.menu-action-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.menu-action-primary {
+  background: var(--gold);
+  color: #12151d;
+  border-right-color: var(--gold);
+}
+
+.menu-action-primary:hover {
+  background: #d3b06c;
 }
 
 /* First Screen Only: Obsidian & Gold Ballroom Hero Showcase */
@@ -2060,46 +2149,43 @@ select:focus-visible {
     --grid-gap: 16px;
   }
   .header-inner {
-    min-height: 0;
-    padding: var(--space-2) var(--container-pad-x) 0;
-    gap: var(--space-1) var(--space-2);
+    min-height: 44px;
+    padding: var(--space-1) var(--container-pad-x);
+  }
+  .header-slogan {
+    display: none;
   }
   .brand-block {
-    order: 1;
     padding: 2px 0;
   }
   .brand-logo-img {
     height: 28px;
   }
-  .auth-bar {
-    order: 2;
-    margin-left: auto;
-    gap: 6px;
-  }
-  .role-badge {
-    padding: 3px 7px;
-    font-size: 0.7rem;
-  }
-  .auth-bar .btn {
-    padding: 5px 10px;
-    font-size: 0.76rem;
-  }
-  .nav-tabs {
-    order: 3;
-    flex: 1 0 100%;
+  .header-menu-inner {
+    padding: 0;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-    gap: var(--space-1);
-    border-top: 1px solid var(--border-hairline);
     scrollbar-width: none;
   }
-  .nav-tabs::-webkit-scrollbar {
+  .header-menu-inner::-webkit-scrollbar {
     display: none;
   }
+  .nav-tabs {
+    flex: 0 0 auto;
+    border-left: none;
+  }
   .nav-tab {
-    padding: 8px 10px 7px;
+    flex: 0 0 auto;
+    padding: 9px 12px 8px;
     font-size: 0.8rem;
-    white-space: nowrap;
+  }
+  .header-menu-bar .role-badge {
+    padding: 0 10px;
+    font-size: 0.72rem;
+  }
+  .menu-action-btn {
+    padding: 9px 12px;
+    font-size: 0.8rem;
   }
   .subcorner-bar {
     grid-template-columns: 1fr;
