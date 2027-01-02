@@ -862,6 +862,8 @@ function updateAuthUI() {
     adminPendingBadge.textContent = String(pendingCount);
     adminPendingBadge.classList.toggle("hidden", !master || pendingCount === 0);
   }
+  document.getElementById("btn-demo-narr-play")?.classList.toggle("hidden", !authed);
+  document.getElementById("btn-live-narr-play")?.classList.toggle("hidden", !authed);
 
   // If logged out or revoked while viewing a protected tab, return to demo tab
   const activeTabBtn = document.querySelector(".nav-tab.active");
